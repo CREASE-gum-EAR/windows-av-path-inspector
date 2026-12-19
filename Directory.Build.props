@@ -1,0 +1,10 @@
+<Project>
+
+  <!-- Applies to every project in this repository. -->
+  <PropertyGroup>
+    <!-- All build output goes to /artifacts (bin, obj, publish), never next to the source. -->
+    <UseArtifactsOutput>true</UseArtifactsOutput>
+    <ArtifactsPath>$(MSBuildThisFileDirectory)artifacts</ArtifactsPath>
+  </PropertyGroup>
+
+</Project>

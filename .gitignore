@@ -1,0 +1,12 @@
+# Build output (see Directory.Build.props). Anything a tool can regenerate stays out of Git.
+artifacts/
+bin/
+obj/
+
+# Per-user editor state
+.vs/
+*.user
+
+# Per-user Claude Code settings
+.claude/settings.local.json
+CLAUDE.local.md

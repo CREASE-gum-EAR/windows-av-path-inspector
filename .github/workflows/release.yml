@@ -1,0 +1,51 @@
+name: Release
+
+# Pushing a version tag (v2.0.0) builds the exes and creates a DRAFT release to check and publish.
+# "Run workflow" on the Actions tab builds them without creating a release, as a test.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write # needed to create the release
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Check that the tag matches the version in the project
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $project = [xml](Get-Content src/AVPathInspector/AVPathInspector.csproj -Raw)
+          $expected = "v" + $project.SelectSingleNode('//Version').InnerText
+          if ($env:GITHUB_REF_NAME -ne $expected) {
+            throw "Tag is $env:GITHUB_REF_NAME but AVPathInspector.csproj says $expected. Fix one of them."
+          }
+
+      - name: Build the standalone exes
+        shell: pwsh
+        run: ./scripts/publish.ps1
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: AVPathInspector
+          path: artifacts/release/
+          if-no-files-found: error
+
+      - name: Create the draft release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = (Get-ChildItem artifacts/release -File).FullName
+          gh release create $env:GITHUB_REF_NAME $files --draft --verify-tag --generate-notes --title $env:GITHUB_REF_NAME
+          if ($LASTEXITCODE -ne 0) { throw "gh release create failed" }

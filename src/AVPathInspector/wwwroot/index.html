@@ -1,0 +1,1089 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Windows A/V Path Inspector</title>
+<style>
+:root{
+  --bg:#f3f1ec; --panel:#fbfaf7; --ink:#1d2126; --muted:#68707a; --line:#d9d5cc; --line2:#c3beb2;
+  --ok:#2f8a57; --ok-bg:#e3f2e8; --warn:#b7791f; --warn-bg:#fbf0dc; --err:#c0392b; --err-bg:#f9e2df;
+  --idle:#5b7083; --idle-bg:#e6ebf0; --na:#9aa0a6; --na-bg:#eceae6; --accent:#2a5bd7; --sig:#2a5bd7;
+  --mono:"Cascadia Mono","Cascadia Code",Consolas,"Courier New",monospace;
+  --sans:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#16181b; --panel:#1f2226; --ink:#e7e5e0; --muted:#9aa1a9; --line:#30343a; --line2:#454a52;
+    --ok:#5cc489; --ok-bg:#1d3326; --warn:#e3a94b; --warn-bg:#3a2e18; --err:#ef6f61; --err-bg:#3d2020;
+    --idle:#93a8bb; --idle-bg:#243039; --na:#7d838a; --na-bg:#25282c; --accent:#7aa2ff; --sig:#7aa2ff; }
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 var(--sans)}
+button{font:inherit;color:inherit}
+header{display:flex;align-items:center;gap:18px;padding:14px 24px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:5;flex-wrap:wrap}
+header h1{font-size:17px;margin:0;font-weight:650;letter-spacing:.2px}
+header .meta{color:var(--muted);font-size:12.5px;font-family:var(--mono)}
+header .sp{flex:1}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:12.5px;font-weight:600;border:1px solid transparent;cursor:pointer;background:none}
+.chip.ok{background:var(--ok-bg);color:var(--ok)} .chip.warn{background:var(--warn-bg);color:var(--warn)} .chip.err{background:var(--err-bg);color:var(--err)}
+.btn{border:1px solid var(--line2);background:var(--panel);padding:5px 12px;border-radius:6px;cursor:pointer;font-size:12.5px}
+.btn:hover{border-color:var(--accent)}
+.banner{margin:14px 24px 0;padding:10px 14px;border-radius:8px;background:var(--warn-bg);color:var(--warn);font-size:13px}
+.banner code{font-family:var(--mono)}
+main{padding:8px 24px 60px}
+.legend{display:flex;gap:16px;color:var(--muted);font-size:12px;margin:14px 0 4px;flex-wrap:wrap;align-items:center}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none;background:var(--na)}
+.dot.ok{background:var(--ok)} .dot.warn{background:var(--warn)} .dot.err{background:var(--err)} .dot.idle{background:var(--idle)} .dot.na{background:var(--na)}
+.lane{margin-top:22px}
+.lane-h{display:flex;align-items:baseline;gap:12px;margin-bottom:8px;flex-wrap:wrap}
+.lane-h h2{font-size:14.5px;margin:0;font-weight:650;text-transform:uppercase;letter-spacing:.8px}
+.lane-h .flow{font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+.lane-h .live{font-size:11px;font-weight:700;color:var(--sig);letter-spacing:.6px}
+.lane-h label{font-size:12px;color:var(--muted);margin-left:auto;display:flex;gap:6px;align-items:center;cursor:pointer}
+.track{display:grid;grid-template-columns:repeat(6,minmax(170px,1fr));gap:34px;overflow-x:auto;padding:4px 2px 10px}
+.node{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:11px 12px 12px;cursor:pointer;min-height:150px;display:flex;flex-direction:column;gap:6px;transition:border-color .12s, box-shadow .12s;text-align:left}
+.node:hover{border-color:var(--line2);box-shadow:0 2px 10px rgba(0,0,0,.06)}
+.node.sel{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 25%,transparent)}
+.node::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:0 3px 3px 0;background:var(--na)}
+.node.ok::before{background:var(--ok)} .node.warn::before{background:var(--warn)} .node.err::before{background:var(--err)} .node.idle::before{background:var(--idle)}
+.node:not(:last-child)::after{content:"";position:absolute;right:-35px;top:50%;width:34px;height:2px;background:var(--line2)}
+.track.live .node:not(:last-child)::after{background:repeating-linear-gradient(90deg,var(--sig) 0 6px,transparent 6px 11px);background-size:22px 2px;animation:flow 0.9s linear infinite}
+@keyframes flow{to{background-position:22px 0}}
+.node .arrow{position:absolute;right:-36px;top:calc(50% - 4px);width:0;height:0;border-left:6px solid var(--line2);border-top:5px solid transparent;border-bottom:5px solid transparent;z-index:1}
+.track.live .node .arrow{border-left-color:var(--sig)}
+.node:last-child .arrow{display:none}
+.n-top{display:flex;align-items:center;gap:7px}
+.n-step{font-family:var(--mono);font-size:10.5px;color:var(--muted)}
+.n-title{font-weight:650;font-size:13.5px;line-height:1.25}
+.n-sub{font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:-3px;word-break:break-word}
+.pill{font-size:11px;font-weight:650;padding:1px 7px;border-radius:999px;margin-left:auto;white-space:nowrap}
+.pill.ok{background:var(--ok-bg);color:var(--ok)} .pill.warn{background:var(--warn-bg);color:var(--warn)} .pill.err{background:var(--err-bg);color:var(--err)} .pill.idle{background:var(--idle-bg);color:var(--idle)} .pill.na{background:var(--na-bg);color:var(--na)}
+.facts{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;font-size:12px;margin-top:2px}
+.facts dt{color:var(--muted)} .facts dd{margin:0;font-family:var(--mono);font-size:11.5px;word-break:break-word}
+.picker{display:flex;flex-direction:column;gap:3px;margin-top:2px}
+.pick{display:flex;align-items:flex-start;gap:6px;padding:4px 6px;border-radius:6px;border:1px solid transparent;font-size:12px;cursor:pointer;background:none;text-align:left;width:100%}
+.pick:hover{background:var(--bg)}
+.pick.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.pick .dot{margin-top:4px}
+.pick .nm{line-height:1.25}
+.pick .tag{font-size:10px;font-weight:700;color:var(--accent);margin-left:4px;letter-spacing:.3px}
+.pick small{display:block;color:var(--muted);font-size:10.5px}
+.more{font-size:11px;color:var(--muted)}
+/* drawer */
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(500px,100vw);background:var(--panel);border-left:1px solid var(--line);box-shadow:-8px 0 30px rgba(0,0,0,.12);transform:translateX(105%);transition:transform .18s ease;z-index:10;display:flex;flex-direction:column}
+.drawer.open{transform:none}
+.d-head{padding:16px 20px 12px;border-bottom:1px solid var(--line)}
+.d-head .row{display:flex;align-items:center;gap:10px}
+.d-head h3{margin:0;font-size:17px}
+.d-head .x{margin-left:auto;border:none;background:none;font-size:22px;cursor:pointer;color:var(--muted);line-height:1}
+.d-head p{margin:8px 0 0;color:var(--muted);font-size:13px}
+.d-head .links{margin-top:8px;display:flex;gap:8px;flex-wrap:wrap}
+.d-head .links a{font-size:12px;color:var(--accent);text-decoration:none;border:1px solid var(--line2);padding:3px 9px;border-radius:6px}
+.d-body{overflow:auto;padding:6px 20px 30px}
+.sec h4{font-size:11.5px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin:18px 0 6px;font-weight:650}
+.kv{width:100%;border-collapse:collapse;font-size:12.5px}
+.kv td{padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+.kv td:first-child{color:var(--muted);width:42%}
+.kv td:last-child{font-family:var(--mono);font-size:12px;word-break:break-word}
+.kv tr.warn td:last-child{color:var(--warn);font-weight:600} .kv tr.err td:last-child{color:var(--err);font-weight:600} .kv tr.ok td:last-child{color:var(--ok)}
+.kv tr.sub td{padding-top:12px;font-weight:650;color:var(--ink);font-family:var(--sans);border-bottom:1px solid var(--line2)}
+.issues{margin:14px 0 0;display:none;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.issues.show{display:block}
+.issues ul{margin:6px 0 0;padding:0;list-style:none}
+.issues li{display:flex;gap:8px;align-items:center;padding:4px 0;font-size:13px;cursor:pointer}
+.issues li:hover{color:var(--accent)}
+.foot{color:var(--muted);font-size:12px;margin-top:30px}
+.livebadge{font-size:12px;font-weight:700;color:var(--sig);font-family:var(--mono);letter-spacing:.5px}
+.livebadge.stale{color:var(--warn)} .livebadge.paused{color:var(--muted)}
+.meters .bar i{transition:width 60ms linear}
+.chrow{margin-top:auto;padding-top:6px;border-top:1px dashed var(--line);display:flex;align-items:center;gap:7px;font-size:11px;color:var(--muted)}
+.ch{font-family:var(--mono);font-weight:700;font-size:11.5px;padding:1px 6px;border-radius:4px;background:var(--na-bg);color:var(--ink)}
+.ch.ok{background:var(--ok-bg);color:var(--ok)} .ch.warn{background:var(--warn-bg);color:var(--warn)} .ch.err{background:var(--err-bg);color:var(--err)} .ch.idle{background:var(--idle-bg);color:var(--idle)}
+.verdict{margin:4px 0 0;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--na);border-radius:10px;padding:12px 16px;display:grid;grid-template-columns:minmax(0,1.6fr) minmax(220px,1fr);gap:18px}
+.verdict.ok{border-left-color:var(--ok)} .verdict.warn{border-left-color:var(--warn)} .verdict.err{border-left-color:var(--err)} .verdict.idle{border-left-color:var(--idle)}
+.verdict h3{margin:0 0 4px;font-size:14px} .verdict .kicker{font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);font-weight:650}
+.verdict p{margin:4px 0;font-size:13px} .verdict ul{margin:6px 0 0;padding-left:18px;font-size:12.5px} .verdict li{margin:3px 0}
+.verdict code{font-family:var(--mono);font-size:12px;background:var(--bg);padding:0 4px;border-radius:3px}
+.meters{display:flex;flex-direction:column;gap:3px;font-family:var(--mono);font-size:11px}
+.meters .m{display:grid;grid-template-columns:34px 1fr 52px;align-items:center;gap:6px}
+.meters .bar{height:8px;background:var(--bg);border-radius:3px;overflow:hidden;border:1px solid var(--line)}
+.meters .bar i{display:block;height:100%;background:var(--ok)}
+.meters .m.silent .bar i{background:var(--na)} .meters .m.silent{color:var(--muted)}
+@media (max-width:900px){.verdict{grid-template-columns:1fr}}
+.foot code{font-family:var(--mono)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Windows A/V Path Inspector</h1>
+  <span class="meta" id="meta"></span>
+  <span class="sp"></span>
+  <span id="summary"></span>
+  <span id="liveBadge" class="livebadge" hidden></span>
+  <button class="btn" id="pauseBtn" hidden title="Freeze the meters and diagram">Pause</button>
+  <button class="btn" id="refreshBtn" hidden title="Re-read everything (drivers, displays, settings, hardware probes)">Refresh all</button>
+  <button class="btn" id="exportBtn" title="Save the raw collected data">Export JSON</button>
+</header>
+<div id="banner"></div>
+<main>
+  <div class="issues" id="issues"></div>
+  <div class="legend">
+    <span><i class="dot ok"></i>OK / active</span>
+    <span><i class="dot idle"></i>Idle (starts on demand)</span>
+    <span><i class="dot warn"></i>Attention</span>
+    <span><i class="dot err"></i>Problem / blocked</span>
+    <span><i class="dot na"></i>Not present / unknown</span>
+    <span style="margin-left:auto">Signal flows left → right. Animated connectors mean a stream is live right now. Click any block for full settings.</span>
+  </div>
+  <div id="lanes"></div>
+  <div class="foot" id="foot"></div>
+</main>
+<aside class="drawer" id="drawer"><div class="d-head" id="dhead"></div><div class="d-body" id="dbody"></div></aside>
+
+<script>window.__AVDATA = /*__AVDATA__*/null;</script>
+<script>
+"use strict";
+/* ---------------- sample data (used only when opened without collected data) ---------------- */
+const SAMPLE = {
+ meta:{computer:"DEMO-PC",os:"Microsoft Windows 11 Pro",version:"10.0.26100",build:"26100",collected:"2026-12-05T21:40:00",isAdmin:false,psVersion:"5.1",nativeOk:true},
+ services:[
+  {Name:"Audiosrv",DisplayName:"Windows Audio",State:"Running",StartMode:"Auto",ProcessId:2412},
+  {Name:"AudioEndpointBuilder",DisplayName:"Windows Audio Endpoint Builder",State:"Running",StartMode:"Auto",ProcessId:1880},
+  {Name:"FrameServer",DisplayName:"Windows Camera Frame Server",State:"Stopped",StartMode:"Manual",ProcessId:0},
+  {Name:"FrameServerMonitor",DisplayName:"Windows Camera Frame Server Monitor",State:"Stopped",StartMode:"Manual",ProcessId:0},
+  {Name:"camsvc",DisplayName:"Capability Access Manager Service",State:"Running",StartMode:"Manual",ProcessId:3020},
+  {Name:"BthAvctpSvc",DisplayName:"AVCTP service",State:"Running",StartMode:"Manual",ProcessId:3311}],
+ processes:[{Name:"audiodg",Running:true,Id:9120,WorkingSetMB:18.4},{Name:"dwm",Running:true,Id:1544,WorkingSetMB:96.2}],
+ endpoints:[
+  {id:"{0.0.0.00000000}.{a1}",flow:"render",state:"Active",isDefault:false,isDefaultComm:true,name:"Speakers (Realtek(R) Audio)",deviceDesc:"Speakers",adapter:"Realtek(R) Audio",formFactor:1,jackSubType:"{DFF21CE1-F70F-11D0-B917-00A0C9223196}",sysFxDisabled:false,exclusiveAllowed:true,exclusivePriority:true,ksPath:"{2}.\\\\?\\hdaudio#func_01&ven_10ec&dev_0257&subsys_17aa22be&rev_1000#4&1c2a1c8b&0&0001#{6994ad04-93ef-11d0-a3cc-00a0c9223196}\\espeakerwave",
+   deviceFormat:{tag:65534,channels:2,rate:48000,bits:24,validBits:24,channelMask:3,subFormat:"00000001-0000-0010-8000-00aa00389b71"},
+   mixFormat:{tag:65534,channels:2,rate:48000,bits:32,validBits:32,channelMask:3,subFormat:"00000003-0000-0010-8000-00aa00389b71"},
+   volume:0.62,volumeDb:-8.4,muted:false,channelCount:2,peak:0.31,periodDefaultMs:10,periodMinMs:3,physicalSpeakers:3,hwProbe:{"2.0":true,"5.1":true,"7.1":true},channelPeaks:[0.41,0.38],channelPeaksMs:2000,
+   sessions:[{process:"chrome",pid:6620,state:"Active",displayName:"",volume:1,muted:false,system:false},{process:"Spotify",pid:7012,state:"Inactive",displayName:"",volume:0.8,muted:false,system:false},{process:"System Sounds",pid:0,state:"Inactive",displayName:"@%SystemRoot%\\System32\\AudioSrv.Dll,-202",volume:1,muted:false,system:true}]},
+  {id:"{0.0.0.00000000}.{a2}",flow:"render",state:"Active",isDefault:true,isDefaultComm:false,name:"Headphones (USB Audio DAC)",deviceDesc:"Headphones",adapter:"USB Audio DAC",formFactor:3,sysFxDisabled:false,exclusiveAllowed:true,exclusivePriority:true,
+   spatial:{available:true,availableHr:"0x00000000",dynamicObjects:16,staticMask:0x1FFE},sharedProbe:{"2.0":"yes","5.1":"yes","7.1":"yes"},virtualMixFormat:{tag:65534,channels:8,rate:48000,bits:32,validBits:32,channelMask:0x63F,subFormat:"00000003-0000-0010-8000-00aa00389b71"},physicalSpeakers:3,hwProbe:{"2.0":true,"5.1":false,"7.1":false},channelPeaks:[0.35,0.33],channelPeaksMs:2000,ksPath:"{2}.\\\\?\\usb#vid_262a&pid_9302&mi_01#6&2b1d3a&0&0001#{6994ad04-93ef-11d0-a3cc-00a0c9223196}\\global",
+   deviceFormat:{tag:65534,channels:2,rate:48000,bits:24,validBits:24,channelMask:3},mixFormat:{tag:65534,channels:2,rate:48000,bits:32,validBits:32,subFormat:"00000003-0000-0010-8000-00aa00389b71"},volume:0.4,volumeDb:-16,muted:false,channelCount:2,peak:0.3,periodDefaultMs:10,periodMinMs:10,
+   sessions:[{process:"vlc",pid:5520,state:"Active",displayName:"",volume:1,muted:false,system:false,meterChannels:2,channelPeaks:[0.36,0.34]}]},
+  {id:"{0.0.0.00000000}.{a3}",flow:"render",state:"Unplugged",isDefault:false,isDefaultComm:false,name:"DELL U2723QE (NVIDIA High Definition Audio)",deviceDesc:"DELL U2723QE",adapter:"NVIDIA High Definition Audio",formFactor:9,ksPath:"{2}.\\\\?\\hdaudio#func_01&ven_10de&dev_009a&subsys_10de1ad1&rev_1001#5&2f1d0e6&0&0001#{6994ad04-93ef-11d0-a3cc-00a0c9223196}\\ewave01"},
+  {id:"{0.0.1.00000000}.{c1}",flow:"capture",state:"Active",isDefault:true,isDefaultComm:true,name:"Microphone Array (Realtek(R) Audio)",deviceDesc:"Microphone Array",adapter:"Realtek(R) Audio",formFactor:4,sysFxDisabled:false,exclusiveAllowed:true,exclusivePriority:false,ksPath:"{2}.\\\\?\\hdaudio#func_01&ven_10ec&dev_0257&subsys_17aa22be&rev_1000#4&1c2a1c8b&0&0001#{6994ad04-93ef-11d0-a3cc-00a0c9223196}\\emicinwave",
+   deviceFormat:{tag:65534,channels:4,rate:48000,bits:16,validBits:16,channelMask:0},mixFormat:{tag:65534,channels:4,rate:48000,bits:32,validBits:32,subFormat:"00000003-0000-0010-8000-00aa00389b71"},volume:0.75,volumeDb:12,muted:false,channelCount:4,peak:0.04,periodDefaultMs:10,periodMinMs:3,
+   sessions:[{process:"Teams",pid:8840,state:"Active",displayName:"",volume:1,muted:false,system:false}]},
+  {id:"{0.0.1.00000000}.{c2}",flow:"capture",state:"Active",isDefault:false,isDefaultComm:false,name:"Microphone (C922 Pro Stream Webcam)",deviceDesc:"Microphone",adapter:"C922 Pro Stream Webcam",formFactor:4,ksPath:"{2}.\\\\?\\usb#vid_046d&pid_085c&mi_02#7&2e1a9c&0&0002#{6994ad04-93ef-11d0-a3cc-00a0c9223196}\\global",
+   deviceFormat:{tag:65534,channels:2,rate:32000,bits:16,validBits:16},mixFormat:{tag:65534,channels:2,rate:32000,bits:32,subFormat:"00000003-0000-0010-8000-00aa00389b71"},volume:1,volumeDb:0,muted:true,channelCount:2,peak:0,periodDefaultMs:10,periodMinMs:10,sessions:[]}],
+ pnp:[
+  {Name:"Realtek(R) Audio",DeviceID:"HDAUDIO\\FUNC_01&VEN_10EC&DEV_0257&SUBSYS_17AA22BE&REV_1000\\4&1C2A1C8B&0&0001",PNPClass:"MEDIA",Status:"OK",ErrorCode:0,Manufacturer:"Realtek",Service:"IntcAzAudAddService",DriverVersion:"6.0.9549.1",DriverDate:"2023-08-14",DriverProvider:"Realtek Semiconductor Corp.",InfName:"oem42.inf",IsSigned:true,Signer:"Microsoft Windows Hardware Compatibility Publisher"},
+  {Name:"NVIDIA High Definition Audio",DeviceID:"HDAUDIO\\FUNC_01&VEN_10DE&DEV_009A&SUBSYS_10DE1AD1&REV_1001\\5&2F1D0E6&0&0001",PNPClass:"MEDIA",Status:"OK",ErrorCode:0,Manufacturer:"NVIDIA",Service:"NVHDA",DriverVersion:"1.4.0.1",DriverDate:"2024-03-01",DriverProvider:"NVIDIA Corporation",InfName:"oem61.inf",IsSigned:true},
+  {Name:"USB Audio DAC",DeviceID:"USB\\VID_262A&PID_9302&MI_01\\6&2B1D3A&0&0001",PNPClass:"MEDIA",Status:"OK",ErrorCode:0,Manufacturer:"(Generic USB Audio)",Service:"usbaudio2",DriverVersion:"10.0.26100.1",DriverDate:"2006-06-21",DriverProvider:"Microsoft",InfName:"wdma_usb2.inf",IsSigned:true},
+  {Name:"C922 Pro Stream Webcam",DeviceID:"USB\\VID_046D&PID_085C&MI_02\\7&2E1A9C&0&0002",PNPClass:"MEDIA",Status:"OK",ErrorCode:0,Manufacturer:"Microsoft",Service:"usbaudio",DriverVersion:"10.0.26100.1",DriverDate:"2006-06-21",DriverProvider:"Microsoft",InfName:"wdma_usb.inf",IsSigned:true},
+  {Name:"C922 Pro Stream Webcam",DeviceID:"USB\\VID_046D&PID_085C&MI_00\\7&2E1A9C&0&0000",PNPClass:"Camera",Status:"OK",ErrorCode:0,Manufacturer:"Microsoft",Service:"usbvideo",DriverVersion:"10.0.26100.1",DriverDate:"2006-06-21",DriverProvider:"Microsoft",InfName:"usbvideo.inf",IsSigned:true},
+  {Name:"Integrated Camera",DeviceID:"USB\\VID_04F2&PID_B6CB&MI_00\\6&1A2B3C&0&0000",PNPClass:"Camera",Status:"Error",ErrorCode:22,Manufacturer:"Chicony",Service:"usbvideo",DriverVersion:"10.0.26100.1",DriverDate:"2006-06-21",DriverProvider:"Microsoft",InfName:"usbvideo.inf",IsSigned:true},
+  {Name:"NVIDIA GeForce RTX 4070",DeviceID:"PCI\\VEN_10DE&DEV_2786&SUBSYS_51111458&REV_A1\\4&2283F625&0&0019",PNPClass:"Display",Status:"OK",ErrorCode:0,Manufacturer:"NVIDIA",Service:"nvlddmkm",DriverVersion:"32.0.15.6614",DriverDate:"2024-11-20",DriverProvider:"NVIDIA",InfName:"oem88.inf",IsSigned:true},
+  {Name:"Dell U2723QE",DeviceID:"DISPLAY\\DELA1E4\\5&2F1D0E6&0&UID4353",PNPClass:"Monitor",Status:"OK",ErrorCode:0,Manufacturer:"Dell",Service:"monitor"}],
+ gpus:[{Name:"NVIDIA GeForce RTX 4070",Status:"OK",ErrorCode:0,DriverVersion:"32.0.15.6614",DriverDate:"2024-11-20",VideoProcessor:"NVIDIA GeForce RTX 4070",AdapterCompatibility:"NVIDIA",MemoryGB:12,PNPDeviceID:"PCI\\VEN_10DE&DEV_2786&SUBSYS_51111458&REV_A1\\4&2283F625&0&0019",CurrentRes:"3840 x 2160",CurrentRefresh:60,CurrentBpp:32,VideoModeDescription:"3840 x 2160 x 4294967296 colors"}],
+ displays:[{device:"\\\\.\\DISPLAY1",adapter:"NVIDIA GeForce RTX 4070",primary:true,width:3840,height:2160,bpp:32,hz:60,x:0,y:0,orientation:0,maxHzAtRes:60,maxWidth:3840,maxHeight:2160,monitor:"Dell U2723QE",monitorId:"MONITOR\\DELA1E4\\{4d36e96e-e325-11ce-bfc1-08002be10318}\\0001"},
+           {device:"\\\\.\\DISPLAY2",adapter:"NVIDIA GeForce RTX 4070",primary:false,width:1920,height:1080,bpp:32,hz:60,x:3840,y:0,orientation:0,maxHzAtRes:144,maxWidth:1920,maxHeight:1080,monitor:"Generic PnP Monitor",monitorId:"MONITOR\\AOC2402\\{4d36e96e-e325-11ce-bfc1-08002be10318}\\0002"}],
+ monitors:[{InstanceName:"DISPLAY\\DELA1E4\\5&2f1d0e6&0&UID4353_0",Name:"DELL U2723QE",Manufacturer:"DEL",Serial:"XXXX",Year:2023,Connection:"DisplayPort (external)",WidthCm:60,HeightCm:34},
+           {InstanceName:"DISPLAY\\AOC2402\\5&2f1d0e6&0&UID4354_0",Name:"24G2W1G4",Manufacturer:"AOC",Serial:"",Year:2022,Connection:"HDMI",WidthCm:53,HeightCm:30}],
+ settings:{HwSchMode:2,TdrDelay:null,OverlayTestMode:null,SystemResponsiveness:20,NetworkThrottlingIndex:10,ProAudioPriority:1,UserDuckingPreference:1,MonoAudio:0,AutoGameModeEnabled:1,DirectXGlobal:"SwapEffectUpgradeEnable=1;VRROptimizeEnable=0;",mfplat:true,mfcore:true},
+ privacy:{
+  webcam:{System:"Allow",User:"Allow",NonPackaged:"Allow",Policy:null,Apps:[{App:"C:\\Program Files\\Zoom\\bin\\Zoom.exe",Packaged:false,Value:"Allow",LastUsed:"2026-12-04T15:02:11",InUse:false},{App:"Microsoft.WindowsCamera_8wekyb3d8bbwe",Packaged:true,Value:"Allow",LastUsed:"2026-11-30T10:00:00",InUse:false}]},
+  microphone:{System:"Allow",User:"Allow",NonPackaged:"Allow",Policy:null,Apps:[{App:"MSTeams_8wekyb3d8bbwe",Packaged:true,Value:"Allow",LastUsed:"2026-12-05T21:20:00",InUse:true},{App:"C:\\Program Files\\Zoom\\bin\\Zoom.exe",Packaged:false,Value:"Allow",LastUsed:"2026-12-04T15:02:11",InUse:false}]}},
+ codecs:[{Name:"Microsoft.HEVCVideoExtension",Version:"2.2.9.0"},{Name:"Microsoft.AV1VideoExtension",Version:"1.1.62361.0"},{Name:"Microsoft.VP9VideoExtensions",Version:"1.2.1.0"},{Name:"Microsoft.WebMediaExtensions",Version:"1.1.1295.0"},{Name:"DolbyLaboratories.DolbyAccess",Version:"3.20.4.0"}],
+ gpuPrefs:[{App:"C:\\Games\\Steam\\steamapps\\common\\Cyberpunk 2077\\bin\\x64\\Cyberpunk2077.exe",Pref:2},{App:"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",Pref:1}],
+ warnings:[]
+};
+
+const HOST = !!(window.chrome && window.chrome.webview);   // running inside the AVPathInspector app
+const EMPTY = {meta:{computer:"…", os:"Collecting", build:"", collected:null}, services:[], processes:[], endpoints:[], pnp:[], gpus:[], displays:[], monitors:[], settings:{}, privacy:{}, codecs:[], gpuPrefs:[], warnings:[]};
+let DATA = window.__AVDATA || (HOST ? EMPTY : SAMPLE);
+let IS_SAMPLE = !window.__AVDATA && !HOST;
+let WAITING = HOST && !window.__AVDATA;
+const A = x => Array.isArray(x) ? x : (x == null ? [] : [x]);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const RANK = {err:4, warn:3, ok:2, idle:1, na:0};
+const worst = (...s) => s.filter(Boolean).reduce((a,b) => RANK[b] > RANK[a] ? b : a, "na");
+const LABEL = {ok:"OK", warn:"Check", err:"Problem", idle:"Idle", na:"n/a"};
+const state = { sel:{}, showAll:{render:false,capture:false}, open:null };
+const nodeIndex = {};
+
+/* ---------------- lookups ---------------- */
+const svc = n => A(DATA.services).find(s => (s.Name||"").toLowerCase() === n.toLowerCase());
+const proc = n => A(DATA.processes).find(p => (p.Name||"").toLowerCase() === n.toLowerCase());
+let S = DATA.settings || {};
+function svcStatus(s){
+  if (!s || s.State === "NotInstalled") return "na";
+  if (s.StartMode === "Disabled") return "err";
+  if (s.State === "Running") return "ok";
+  if (s.StartMode === "Auto") return "err";
+  return "idle";
+}
+function svcText(s){ if(!s||s.State==="NotInstalled") return "not installed"; return `${s.State} · ${s.StartMode}` + (s.ProcessId ? ` · PID ${s.ProcessId}` : ""); }
+const PROBLEM = {0:"No problem",1:"Not configured correctly (code 1)",3:"Driver may be corrupted (code 3)",10:"Device cannot start (code 10)",12:"Not enough free resources (code 12)",14:"Restart required (code 14)",18:"Reinstall the drivers (code 18)",19:"Registry configuration damaged (code 19)",21:"Windows is removing this device (code 21)",22:"Device is disabled (code 22)",24:"Device not present / not working (code 24)",28:"Drivers not installed (code 28)",31:"Driver failed to load (code 31)",32:"Driver service disabled (code 32)",37:"Driver failed to initialize (code 37)",39:"Driver corrupted or missing (code 39)",43:"Device reported a problem (code 43)",45:"Not currently connected (code 45)",52:"Driver signature can't be verified (code 52)"};
+function pnpStatus(p){
+  if (!p) return "na";
+  const c = +p.ErrorCode || 0;
+  if (c === 0 && (!p.Status || p.Status === "OK")) return "ok";
+  if (c === 22 || c === 45) return "warn";
+  return "err";
+}
+function busOf(id){
+  id = (id||"").toUpperCase();
+  if (id.startsWith("HDAUDIO")) return "High Definition Audio bus";
+  if (id.startsWith("USB")) return "USB";
+  if (id.startsWith("BTH")) return "Bluetooth";
+  if (id.startsWith("INTELAUDIO")) return "Intel Smart Sound (SST/ACX)";
+  if (id.startsWith("PCI")) return "PCI Express";
+  if (id.startsWith("SWD")) return "Software device";
+  if (id.startsWith("ROOT")) return "Virtual (root-enumerated)";
+  if (id.startsWith("DISPLAY")) return "Display (EDID)";
+  if (id.startsWith("ACPI")) return "ACPI / platform";
+  return id.split("\\")[0] || "—";
+}
+function ksToInstance(ks){
+  if (!ks) return null;
+  const m = String(ks).match(/\\\\\?\\(.+)#\{[0-9a-fA-F-]{36}\}/);
+  return m ? m[1].replace(/#/g, "\\").toUpperCase() : null;
+}
+function hwForEndpoint(ep){
+  const media = A(DATA.pnp);
+  const inst = ksToInstance(ep.ksPath);
+  let hw = inst && media.find(p => (p.DeviceID||"").toUpperCase() === inst);
+  if (!hw && ep.adapter) hw = media.find(p => p.PNPClass === "MEDIA" && p.Name === ep.adapter) || media.find(p => p.PNPClass === "MEDIA" && ep.adapter.includes(p.Name||"\u0000"));
+  return hw || null;
+}
+const pct = v => v == null ? "—" : Math.round(v*100) + "%";
+const yes = (b, t="Yes", f="No") => b == null ? "—" : (b ? t : f);
+function fmtStr(f, includeBits=true){
+  if (!f) return "—";
+  const isFloat = f.tag === 3 || /^00000003-/i.test(f.subFormat||"");
+  const bits = isFloat ? `${f.bits}-bit float` : `${f.validBits && f.validBits !== f.bits ? f.validBits + "-in-" + f.bits : f.bits}-bit`;
+  return `${(f.rate/1000).toLocaleString(undefined,{maximumFractionDigits:1})} kHz · ${includeBits ? bits + " · " : ""}${f.channels} ch`;
+}
+function chMask(m){
+  if (m == null) return "—";
+  const names = ["FL","FR","FC","LFE","BL","BR","FLC","FRC","BC","SL","SR","TC","TFL","TFC","TFR","TBL","TBC","TBR"];
+  const out = names.filter((n,i) => m & (1<<i));
+  return out.length ? out.join(" ") + ` (0x${m.toString(16)})` : `0x${m.toString(16)}`;
+}
+const CHN = ["FL","FR","FC","LFE","BL","BR","FLC","FRC","BC","SL","SR","TC","TFL","TFC","TFR","TBL","TBC","TBR"];
+const DEFMASK = {1:0x4, 2:0x3, 3:0x7, 4:0x33, 6:0x60F, 8:0x63F};
+const LAYOUT = {0x4:"Mono",0x3:"Stereo",0x7:"3.0",0x33:"Quad",0x107:"4.0 (LCRS)",0x3F:"5.1",0x60F:"5.1",0x63F:"7.1",0xFF:"7.1 wide",0x2D63F:"7.1.4"};
+function layoutName(mask, ch){
+  if (mask != null && LAYOUT[mask]) return LAYOUT[mask];
+  return ({1:"Mono",2:"Stereo",4:"Quad",6:"5.1",8:"7.1"})[ch] || (ch ? ch + " ch" : "?");
+}
+function chNames(mask, n){
+  if (mask == null || mask === 0) mask = DEFMASK[n];
+  const out = [];
+  for (let i = 0; i < CHN.length; i++) if (mask & (1 << i)) out.push(CHN[i]);
+  while (out.length < n) out.push("Ch" + (out.length + 1));
+  return out.slice(0, n);
+}
+const BROWSER = /^(chrome|msedge|firefox|brave|opera|vivaldi|arc)$/i;
+const SILENT = 0.0005, AUDIBLE = 0.005;
+function dbStr(v){ return v > 0 ? (20 * Math.log10(v)).toFixed(0) + " dB" : "-inf"; }
+
+const AGAIN = (what) => HOST ? `${what ? what[0].toUpperCase() + what.slice(1) + ": t" : "T"}his panel updates live.` : `Run the report again ${what || "while audio plays"}.`;
+const OBJBITS = [[0x2,"FL","floor"],[0x4,"FR","floor"],[0x8,"FC","floor"],[0x10,"LFE","lfe"],[0x20,"SL","floor"],[0x40,"SR","floor"],[0x80,"BL","floor"],[0x100,"BR","floor"],
+  [0x200,"TFL","top"],[0x400,"TFR","top"],[0x800,"TBL","top"],[0x1000,"TBR","top"],[0x2000,"BFL","bottom"],[0x4000,"BFR","bottom"],[0x8000,"BBL","bottom"],[0x10000,"BBR","bottom"],[0x20000,"BC","floor"]];
+function bedName(mask){
+  if (!mask) return null;
+  const c = {floor:0, lfe:0, top:0, bottom:0};
+  OBJBITS.forEach(([b,,k]) => { if (mask & b) c[k]++; });
+  return `${c.floor}.${c.lfe}` + (c.top || c.bottom ? `.${c.top}` : "") + (c.bottom ? `.${c.bottom}` : "");
+}
+/* Spatial sound counts as "on" only when the renderer offers dynamic objects. Verified on hardware
+   (2026-12-06): IsSpatialAudioStreamAvailable returns S_OK with 0 objects on a device whose spatial
+   sound is Off, so `available` alone proves nothing. `idle` = API answers but no renderer is engaged
+   (spatial sound off, or a format is selected but not active on this endpoint). */
+function spatialInfo(ep){
+  const sp = ep && ep.spatial;
+  if (!sp) return {known:false, on:false, idle:false};
+  const objs = sp.dynamicObjects;
+  const on = objs != null ? objs > 0 : sp.available === true;
+  const idle = !on && sp.available === true && objs === 0;
+  return {known:true, on, idle, objects: objs, bed: bedName(sp.staticMask), hr: sp.availableHr};
+}
+const isPhonesEp = ep => !!ep && (ep.formFactor === 3 || ep.formFactor === 5 || /^BTH/i.test(ksToInstance(ep.ksPath) || ""));
+const SPATIAL_APPS = () => A(DATA.codecs).filter(c => /^(DolbyLaboratories|DTSInc)\./i.test(c.Name || "")).map(c => c.Name.split(".").pop());
+function sharedBest(ep){
+  const p = ep && ep.sharedProbe; if (!p) return null;
+  if (p["7.1"] === "yes") return 8; if (p["5.1"] === "yes") return 6; if (p["2.0"] === "yes") return 2;
+  return null;
+}
+const probeTxt = v => v == null ? "unknown" : v === "yes" ? "accepted" : v === "no" ? "rejected" : String(v).startsWith("closest:") ? `rejected (engine suggests ${String(v).slice(8)} ch)` : v;
+function sessionMeter(sess){
+  const pk = A(sess && sess.channelPeaks); if (!pk.length) return null;
+  const n = sess.meterChannels || pk.length;
+  const names = chNames(null, n);
+  const m = pk.map((v,i) => ({name:names[i], v}));
+  const front = Math.max(0, ...m.filter(x => x.name === "FL" || x.name === "FR").map(x => x.v));
+  const surr = Math.max(0, ...m.filter(x => x.name !== "FL" && x.name !== "FR").map(x => x.v));
+  return {n, meters:m, front, surr, playing: Math.max(front, surr) >= AUDIBLE};
+}
+const PLAYER = /^(vlc|mpc-hc64|mpc-hc|mpc-be64|mpc-be|mpv|potplayermini64|potplayermini|kodi|jellyfin(media)?player|plex|wmplayer|microsoft\.media\.player|video\.ui)$/i;
+function focusSession(ep){
+  const ss = A(ep && ep.sessions).filter(x => x.state === "Active" && !x.system);
+  if (!ss.length) return null;
+  const score = x => { const m = sessionMeter(x); return (PLAYER.test(x.process||"") || BROWSER.test(x.process||"") ? 10 : 0) + (m ? Math.max(m.front, m.surr) : 0); };
+  return ss.slice().sort((a,b) => score(b) - score(a))[0];
+}
+function appTips(r, name, ep){
+  const n = (name || "").toLowerCase();
+  const mixCh = ep && ep.mixFormat ? ep.mixFormat.channels : null;
+  if (BROWSER.test(n) && mixCh != null && mixCh <= 2 && sharedBest(ep) >= 6){
+    r.fixes.push(`<b>Browsers can't send surround to this device.</b> Chrome and Edge size their audio output to the device's Windows mix format, which is <b>${mixCh} ch</b> here (headphones always run at stereo, even with spatial sound on). They downmix a 5.1 track themselves before Windows sees it, so Windows Sonic / Dolby Atmos only gets stereo. No browser or Jellyfin setting changes this. (Verified: Jellyfin direct play, Chrome 158, session meter 2 ch, AudioContext maxChannelCount 2.)`);
+    r.fixes.push("For surround into the spatial renderer, play the file with a player that can open a 5.1 stream: <b>Jellyfin Media Player</b> (mpv) with <code>audio-channels=5.1</code> (or 7.1) in its <code>mpv.conf</code>, VLC with DirectX output set to 5.1 speakers, or the Windows Media Player app.");
+  }
+  if (n === "vlc"){
+    r.fixes.push("VLC: <b>Tools &rarr; Codec Information &rarr; Codec</b>. The audio stream's <i>Channels</i> line shows what's in the file (<code>3F2R/LFE</code> = 5.1, <code>3F4R/LFE</code> = 7.1, <code>Stereo</code> = the file itself is stereo).");
+    r.fixes.push("VLC: <b>Tools &rarr; Messages</b>, set Verbosity to <b>2 (debug)</b>, restart playback and look for the audio output lines. They show the channel layout VLC opened Windows with. If it says <code>Stereo</code> while the file is 5.1, VLC is downmixing.");
+    r.fixes.push("VLC on headphones: with the default output (<i>Windows Multimedia Device output</i>, which uses WASAPI), VLC 3 detects headphones and forces <b>Audio &rarr; Stereo Mode &rarr; Headphones</b>. It switches back if you pick Original. In that mode VLC renders 5.1 to binaural stereo with its own HRTF virtualizer, so Windows Sonic/Atmos only gets FL/FR (the other channels of a 6-ch stream stay silent). Verified on hardware with VLC 3.0.24.");
+    r.fixes.push("To let Windows Sonic / Dolby Atmos do the virtualizing instead: <b>Tools &rarr; Preferences &rarr; Audio</b>, set <b>Output module</b> to <b>DirectX audio output</b>, then switch <b>Show settings</b> to <b>All</b> &rarr; Audio &rarr; Output modules &rarr; DirectX and set <b>Speaker configuration</b> to <b>5.1</b> (or 7.1). Restart VLC. Verified: center, LFE and surrounds then reach Windows Sonic. (VLC 3 has no output module named \"WASAPI\": WASAPI is the back-end of <i>Windows Multimedia Device output</i>.)");
+  } else if (BROWSER.test(n)){
+    r.fixes.push(`${esc(name)}: open <code>chrome://media-internals</code> (or <code>edge://media-internals</code>) while the video plays. In the <b>Players</b> tab, select the video and check the audio track's channel count. In the <b>Audio</b> tab, check the output stream's channel layout. If the track has 6 channels but the output stream is stereo, the browser is downmixing.`);
+    r.fixes.push("Jellyfin: <b>Playback Info</b> shows whether the server is transcoding the audio, and to how many channels. <b>Profile &rarr; Playback &rarr; Maximum Allowed Audio Channels</b> should be Auto or 5.1.");
+  } else if (name){
+    r.fixes.push(`Check ${esc(name)}'s audio settings for a speaker or channel setting (Stereo vs 5.1/7.1) and for a "downmix" option.`);
+  }
+}
+
+/* Works out where a multichannel stream gets folded down to stereo for one playback endpoint. */
+function channelCheck(ep){
+  const r = {status:"na", title:"No playback device", text:[], fixes:[], meters:[], groups:[], devCh:null, layout:"?", hwMax:null, hwText:"unknown", spatial:{known:false,on:false}};
+  if (!ep) return r;
+  const fmt = ep.deviceFormat || ep.mixFormat;
+  const devCh = fmt ? fmt.channels : null;
+  const mask = (ep.deviceFormat && ep.deviceFormat.channelMask) || (ep.mixFormat && ep.mixFormat.channelMask) || ep.physicalSpeakers || null;
+  r.devCh = devCh; r.layout = layoutName(mask, devCh);
+  const pr = ep.hwProbe || null;
+  if (pr){
+    if (pr["7.1"] === true) r.hwMax = 8; else if (pr["5.1"] === true) r.hwMax = 6; else if (pr["2.0"] === true) r.hwMax = 2;
+    const unk = ["2.0","5.1","7.1"].every(k => pr[k] == null);
+    r.hwText = unk ? "unknown (exclusive mode off or device busy)" : ["2.0","5.1","7.1"].filter(k => pr[k] === true).join(", ") || "none of 2.0/5.1/7.1";
+    if (!unk && r.hwMax == null && pr["5.1"] == null) r.hwText += " (5.1 unknown)";
+  }
+  const peaks = A(ep.channelPeaks);
+  const names = chNames(mask, peaks.length);
+  r.meters = peaks.map((v, i) => ({name: names[i], v}));
+  const front = Math.max(0, ...r.meters.filter(m => m.name === "FL" || m.name === "FR").map(m => m.v));
+  const surr = r.meters.filter(m => m.name !== "FL" && m.name !== "FR");
+  const surrMax = Math.max(0, ...surr.map(m => m.v));
+  const sess = A(ep.sessions).filter(s => s.state === "Active" && !s.system);
+  const browser = sess.find(s => BROWSER.test(s.process || ""));
+  const appName = browser ? browser.process : sess[0] ? sess[0].process : null;
+  const hwNice = r.hwMax === 8 ? "7.1" : r.hwMax === 6 ? "5.1" : null;
+  const isHdmi = ep.formFactor === 9, isPhones = isPhonesEp(ep);
+  r.phones = isPhones;
+  const browserTips = () => {
+    r.fixes.push("In Jellyfin, open <b>Playback Info</b> (the info/stats option in the player menu) while the video plays. If the audio shows as transcoding, check the channel count it is transcoding to.");
+    r.fixes.push("Jellyfin: <b>Profile &rarr; Playback &rarr; Maximum Allowed Audio Channels</b>. If it is set to Stereo, change it to Auto or 5.1.");
+    r.fixes.push("Browsers can't decode some surround codecs (DTS and TrueHD, for example), so Jellyfin transcodes them, sometimes to stereo. The Jellyfin Media Player desktop app or a Windows player such as mpv or VLC usually avoids that.");
+  };
+
+  if (devCh == null){ r.status = "na"; r.title = "Format unknown"; r.text.push("Couldn't read this device's format, so the channel path can't be checked."); return r; }
+
+  /* ---- spatial sound (Dolby Atmos for Headphones / Windows Sonic / DTS) ---- */
+  const sp = spatialInfo(ep); r.spatial = sp;
+  if (sp.on){
+    const offered = Math.max(sharedBest(ep) || 0, (ep.virtualMixFormat && ep.virtualMixFormat.channels) || 0) || null;
+    const offeredTxt = offered ? layoutName(null, offered) : "unknown";
+    const fs = focusSession(ep), fm = sessionMeter(fs), fname = fs ? (fs.process || "the app") : null;
+    const vendor = SPATIAL_APPS().join(", ");
+    r.offered = offered;
+    if (fm) r.groups.push({label:`${fname}: what it sends (session meter, ${fm.n} ch)`, meters: fm.meters, key: "s:" + fs.key});
+    if (r.meters.length) r.groups.push({label:`${ep.name || "Device"} output after spatial processing (${r.meters.length} ch)`, meters: r.meters, key: "ep:" + ep.id});
+    const lead = `Spatial sound is <b>on</b> for this device${sp.bed ? ` (native bed <b>${sp.bed}</b>` + (sp.objects != null ? `, ${sp.objects} dynamic objects)` : ")") : ""}${vendor ? `. Installed spatial audio apps: ${esc(vendor)}` : ""}. The headphone output is always 2-channel binaural, which is expected and isn't a downmix. What matters is how many channels reach the spatial renderer before that.`;
+    r.text.push(lead);
+    if (!fs){
+      r.status = "idle"; r.title = "Spatial sound on: nothing playing to check";
+      r.text.push(`Windows accepts up to <b>${offeredTxt}</b> from apps on this device. Start your video to see which channels the app actually sends. ${AGAIN("")}`);
+      return r;
+    }
+    if (fm && fm.n > 2){
+      if (!fm.playing){ r.status = "idle"; r.title = `${fname} is open but was silent during the check`; r.text.push(AGAIN("while sound is playing")); return r; }
+      if (fm.surr >= SILENT){
+        r.status = "ok"; r.title = `${fname} is sending surround into the spatial renderer`;
+        r.text.push(`${esc(fname)}'s stream has ${fm.n} channels and the center/LFE/surround channels carry sound. The spatial renderer receives real ${esc(layoutName(null, fm.n))} and virtualizes it for your headphones. That's working as intended.`);
+        return r;
+      }
+      r.status = "warn"; r.title = `${fname} opens ${layoutName(null, fm.n)} but only sends stereo`;
+      r.text.push(`${esc(fname)}'s stream has ${fm.n} channels, but only FL/FR carry sound. Either the file's audio is stereo, or the app downmixes before upmixing back to ${fm.n} channels. Most likely it's a stereo source (or a quiet scene).`);
+      appTips(r, fname, ep); return r;
+    }
+    // session meter is 2 ch (or missing)
+    if (offered && offered >= 6){
+      r.status = "warn"; r.title = `Windows accepts ${offeredTxt}, but ${fname} is sending stereo`;
+      r.text.push(`Windows would accept a <b>${offeredTxt}</b> stream from ${esc(fname)} on this device, but ${fm ? `its session meter shows <b>${fm.n}</b> channels` : "the report couldn't meter its stream"}. That points to ${esc(fname)} (or its source) delivering stereo, so the spatial renderer only has two channels to place.`);
+      r.text.push("A session meter reports the app's own stream format and per-channel levels, before Windows mixes it (verified with a known 5.1 test tone). The app's own diagnostics below show why it chose stereo.");
+      appTips(r, fname, ep); return r;
+    }
+    r.status = "warn"; r.title = "Windows only offers stereo to apps on this device";
+    r.text.push(`Even with spatial sound on, an ordinary shared-mode stream on this device is limited to <b>${offeredTxt}</b> (5.1: ${probeTxt(ep.sharedProbe && ep.sharedProbe["5.1"])}; 7.1: ${probeTxt(ep.sharedProbe && ep.sharedProbe["7.1"])}${ep.virtualMixFormat ? `; virtual client mix: ${ep.virtualMixFormat.channels} ch` : ""}). Apps that use plain WASAPI therefore downmix to stereo before the spatial renderer. Only apps that use the spatial audio API directly (games, Media Foundation players) get positional sound.`);
+    if (ep.sysFxDisabled) r.fixes.push("Sound settings &rarr; this device &rarr; <b>Audio enhancements</b> is Off. Set it to <b>Device Default Effects</b>, because spatial renderers run as enhancements.");
+    r.fixes.push("Open Sound settings &rarr; this device &rarr; Spatial audio, switch it Off, then back to Dolby Atmos for Headphones, and restart the player. Also check the Dolby Access app shows the headphones as set up.");
+    r.fixes.push("Compare with the Windows <b>Media Player</b> or <b>Movies &amp; TV</b> app. They use Media Foundation, which feeds spatial sound directly, so they help separate an app problem from a Windows one.");
+    appTips(r, fname, ep); return r;
+  }
+
+  /* ---- stereo headphones with no spatial renderer engaged ----
+     Exclusive-mode probes are meaningless here (a Bluetooth offload endpoint "accepted" 7.1), and the
+     Windows speaker setup for headphones only offers stereo, so don't send people to mmsys.cpl. */
+  if (devCh <= 2 && isPhones){
+    const fs = focusSession(ep), fm = sessionMeter(fs), fname = fs ? (fs.process || "the app") : null;
+    if (fm) r.groups.push({label:`${fname}: what it sends (session meter, ${fm.n} ch)`, meters: fm.meters, key: "s:" + fs.key});
+    if (r.meters.length) r.groups.push({label:`${ep.name || "Device"} output (${r.meters.length} ch)`, meters: r.meters, key: "ep:" + ep.id});
+    const vendor = SPATIAL_APPS().join(", ");
+    r.status = fs ? "warn" : "idle";
+    r.title = sp.idle ? "Spatial sound isn't engaged: surround is folded to stereo" : "Headphones are stereo: surround is folded to stereo";
+    if (sp.idle) r.text.push(`Windows reports <b>0 dynamic objects</b> for this device and only accepts <b>${layoutName(null, sharedBest(ep) || 2)}</b> streams from apps (5.1: ${probeTxt(ep.sharedProbe && ep.sharedProbe["5.1"])}). That's what a device with spatial sound <b>off</b> looks like. If Settings shows Dolby Atmos or Windows Sonic selected for it, that renderer isn't active on this endpoint.`);
+    if (sp.idle && ep.sysFxDisabled) r.text.push("<b>Audio enhancements are Off</b> for this device. Spatial renderers run as audio enhancements, so this switches Windows Sonic / Dolby Atmos off even though Settings still shows one selected.");
+    else if (sp.known) r.text.push("Spatial sound is off for this device, so there is no virtualizer between the apps and your headphones.");
+    else r.text.push("Spatial sound state couldn't be read for this device.");
+    if (fm) r.text.push(`${esc(fname)}'s session meter shows <b>${fm.n}</b> channel${fm.n === 1 ? "" : "s"}: it downmixes any 5.1/7.1 track to stereo itself before Windows sees it. That's expected while Windows only offers stereo.`);
+    else r.text.push(AGAIN("while your video plays"));
+    if (ep.sysFxDisabled) r.fixes.push(`Sound settings &rarr; <b>${esc(ep.name || "this device")}</b> &rarr; <b>Audio enhancements</b>: set it to <b>Device Default Effects</b>. That turns the spatial renderer back on. Verified on hardware.`);
+    r.fixes.push(`Sound settings &rarr; <b>${esc(ep.name || "this device")}</b> &rarr; Spatial sound: switch it Off and back on, then restart the player. A working renderer shows a non-zero <i>Max dynamic objects</i> in the drawer and lets Windows accept 5.1/7.1.${vendor ? ` For Dolby, also open Dolby Access and check the headphones are set up (installed: ${esc(vendor)}).` : ""}`);
+    r.fixes.push("Try <b>Windows Sonic for Headphones</b> on the same device to see whether the problem is specific to one renderer.");
+    if (/^BTH/i.test(ksToInstance(ep.ksPath) || "") || /bluetooth/i.test(ep.adapter || "")) r.fixes.push("This is Bluetooth audio. Some spatial renderers don't attach to Bluetooth endpoints; a wired or USB headset is a useful comparison.");
+    if (fname) appTips(r, fname, ep);
+    return r;
+  }
+
+  if (devCh <= 2){
+    if (r.hwMax >= 6){
+      r.status = "warn"; r.title = `Downmixed to stereo by Windows: the device is set to ${r.layout}`;
+      r.text.push(`This device's Windows speaker setup is <b>${esc(r.layout)}</b>, so the audio engine runs at ${devCh} channel${devCh > 1 ? "s" : ""}. Apps open their stream with the device's layout, so a 5.1 track gets folded to stereo inside the app${appName ? " (" + esc(appName) + ")" : ""} or the engine before it reaches the hardware.`);
+      r.text.push(`The hardware itself accepts <b>${hwNice}</b>, so nothing physical is forcing stereo.`);
+      r.fixes.push(`Press <code>Win+R</code>, run <code>mmsys.cpl</code>, select <b>${esc(ep.name || "this device")}</b>, click <b>Configure</b> and choose <b>${hwNice === "7.1" ? "7.1 or 5.1" : "5.1"} Surround</b>. Then restart playback (Chrome only picks up the new layout after it reopens the audio device).`);
+      if (browser) r.fixes.push("If you still only hear stereo after that, play the video again and watch this panel. It will then check whether Jellyfin is sending only 2 channels.");
+    } else if (r.hwMax === 2){
+      r.status = "idle"; r.title = "This device only accepts stereo";
+      r.text.push(`The driver reports that <b>${esc(ep.name || "this device")}</b> accepts 2.0 but not 5.1/7.1, so every surround stream is downmixed on the PC before output. Windows' speaker setting isn't what's limiting it here.`);
+      if (isHdmi) r.fixes.push("This is HDMI or DisplayPort audio, and the channel list comes from the TV or receiver's EDID. A TV often only advertises stereo. Connect through the AV receiver (or use the TV's eARC), or turn on multichannel PCM / surround in the TV or receiver settings, then run this report again.");
+      else if (isPhones) r.fixes.push(sp.known
+        ? "Headphones and Bluetooth audio are stereo, and spatial sound is <b>off</b> for this device. Turn on Windows Sonic or Dolby Atmos for Headphones (Sound settings &rarr; device &rarr; Spatial audio) to virtualize 5.1/7.1 instead of folding it down."
+        : "Headphones and Bluetooth audio are stereo. Spatial sound state couldn't be read. If Dolby Atmos or Windows Sonic is on, check again during playback; otherwise turn it on to virtualize 5.1/7.1.");
+      else r.fixes.push("To get real 5.1, use an output that supports it: an HDMI connection to a receiver, S/PDIF (Dolby/DTS passthrough), or a multichannel USB interface.");
+    } else {
+      r.status = "warn"; r.title = `Device runs at ${r.layout}: surround is being downmixed`;
+      r.text.push(`Windows runs this device at ${devCh} channel${devCh > 1 ? "s" : ""}, so 5.1 audio is folded down on the PC. The report couldn't ask the hardware whether it supports more channels (exclusive mode is disabled on the device, or another app holds it).`);
+      r.fixes.push(`Run <code>mmsys.cpl</code> &rarr; <b>${esc(ep.name || "device")}</b> &rarr; <b>Configure</b>. If 5.1 appears in the list, the hardware supports it, so select it.`);
+    }
+    return r;
+  }
+
+  // device runs multichannel
+  if (!peaks.length){
+    r.status = "ok"; r.title = `Device runs at ${r.layout}`;
+    r.text.push("Windows is set up for multichannel on this device. Per-channel level data wasn't captured, so the report can't confirm which channels actually carry sound.");
+    return r;
+  }
+  if (front < AUDIBLE && surrMax < AUDIBLE){
+    r.status = "idle"; r.title = `Device runs at ${r.layout}: nothing was playing`;
+    r.text.push(`Windows is set up for ${esc(r.layout)}, but no channel was carrying sound during the ${((ep.channelPeaksMs || 0) / 1000).toFixed(1)} s window. Play the video to see which channels carry sound.`);
+    return r;
+  }
+  if (surrMax < SILENT){
+    r.status = "warn"; r.title = "Stereo is arriving at Windows: the downmix happened earlier";
+    r.text.push(`Windows and the device are running at <b>${esc(r.layout)}</b>, but only FL/FR carried sound while ${appName ? esc(appName) : "audio"} was playing. Center, LFE and the surrounds were silent, so the stream was already stereo when it reached Windows.`);
+    r.text.push("That points to the app or the media server, not Windows. (It could also be a quiet scene with no surround content. If so, check again during a busy scene.)");
+    if (browser) browserTips(); else r.fixes.push("Check the player's audio settings for a stereo or downmix option, and whether the server is transcoding the audio.");
+    return r;
+  }
+  r.status = "ok"; r.title = `Multichannel is reaching the device (${r.layout})`;
+  r.text.push(`Center/LFE/surround channels are carrying sound${appName ? " while " + esc(appName) + " plays" : ""}, so there's no downmix between the app and the hardware.`);
+  if (isHdmi) r.text.push("If your receiver still shows 2.0, check its input mode. HDMI multichannel PCM is sometimes displayed as \"PCM\" with no channel count.");
+  return r;
+}
+const FORM = {0:"Remote network device",1:"Speakers",2:"Line level",3:"Headphones",4:"Microphone",5:"Headset",6:"Handset",7:"Digital passthrough",8:"S/PDIF",9:"HDMI / DisplayPort audio",10:"Unknown"};
+const DUCK = {0:"Mute all other sounds",1:"Reduce other sounds by 80%",2:"Reduce other sounds by 50%",3:"Do nothing"};
+const GPUPREF = {0:"Let Windows decide",1:"Power saving",2:"High performance"};
+const shortApp = a => { a = String(a||""); if (a.includes("\\")) return a.split("\\").pop(); return a.replace(/_[a-z0-9]{13}$/i, ""); };
+const when = s => { if (!s) return "—"; const d = new Date(s); return isNaN(d) ? s : d.toLocaleString(); };
+
+/* ---------------- node helpers ---------------- */
+function N(o){ nodeIndex[o.id] = o; return o; }
+function rows(...r){ return r.filter(x => x && x[1] !== undefined); }
+
+/* ================= AUDIO LANES ================= */
+function audioLane(flow){
+  const all = A(DATA.endpoints).filter(e => e.flow === flow);
+  const sel = all.find(e => e.id === state.sel[flow]) || all.find(e => e.isDefault) || all.find(e => e.state === "Active") || all[0] || null;
+  if (sel) state.sel[flow] = sel.id;
+  const hw = sel ? hwForEndpoint(sel) : null;
+  const sessions = sel ? A(sel.sessions) : [];
+  const activeSess = sessions.filter(s => s.state === "Active" && !s.system);
+  const audiosrv = svc("Audiosrv"), aeb = svc("AudioEndpointBuilder"), adg = proc("audiodg");
+  const mic = (DATA.privacy||{}).microphone || {};
+  const micInUse = A(mic.Apps).filter(a => a.InUse);
+  const render = flow === "render";
+  const anyActive = all.some(e => e.state === "Active");
+
+  /* endpoint */
+  const visible = all.filter(e => state.showAll[flow] || e.state === "Active" || e.id === sel?.id);
+  let epStatus = "na";
+  if (!all.length || !anyActive) epStatus = "err";
+  else if (sel){
+    if (sel.state === "Active") epStatus = (sel.muted || sel.volume === 0) ? "warn" : "ok";
+    else if (sel.state === "Disabled" || sel.state === "Unplugged") epStatus = "warn";
+  }
+  const epStatusText = !anyActive ? "No active device" : sel && sel.muted ? "Muted" : sel && sel.volume === 0 ? "Volume 0" : sel ? sel.state : "—";
+  const endpoint = N({
+    id:`${flow}-endpoint`, step:"Endpoint", title: render ? "Playback device" : "Recording device", sub:"MMDevice endpoint",
+    status: epStatus, statusText: epStatusText,
+    picker: visible.map(e => ({id:e.id, name:e.name || e.deviceDesc || "(unnamed)", meta: e.state === "Active" ? (e.deviceFormat ? fmtStr(e.deviceFormat) : FORM[e.formFactor]||"") : e.state,
+      status: e.state === "Active" ? (e.muted ? "warn" : "ok") : (e.state === "NotPresent" ? "na" : "warn"),
+      tags: [e.isDefault && "DEFAULT", e.isDefaultComm && "COMMS"].filter(Boolean)})),
+    pickerKey: flow, hidden: all.length - visible.length,
+    facts: sel && sel.state === "Active" ? rows(["Volume", `${pct(sel.volume)}${sel.volumeDb != null ? " (" + sel.volumeDb.toFixed(1) + " dB)" : ""}${sel.muted ? " · MUTED" : ""}`]) : [],
+    about: render
+      ? "An endpoint is what you pick in Sound settings: one logical output on a piece of audio hardware (a jack, a speaker, an HDMI port, a Bluetooth sink). The Audio Endpoint Builder service creates endpoints from the driver's KS filters. Its default format is the rate/bit-depth the audio engine opens the hardware at."
+      : "A recording endpoint is one logical input (a mic array, a jack, a USB or Bluetooth mic). Its default format and level set what the audio engine receives from the hardware before any app sees it.",
+    links:[["Sound settings","ms-settings:sound"],["Volume mixer","ms-settings:apps-volume"]],
+    sections: sel ? [
+      {title:"Selected endpoint", rows: rows(
+        ["Name", sel.name], ["Description", sel.deviceDesc], ["Adapter (interface)", sel.adapter],
+        ["State", sel.state, sel.state === "Active" ? "ok" : "warn"],
+        ["Default (console/multimedia)", yes(sel.isDefault)], ["Default (communications)", yes(sel.isDefaultComm)],
+        ["Form factor", FORM[sel.formFactor] ?? sel.formFactor], ["Jack subtype", sel.jackSubType],
+        ["Endpoint ID", sel.id])},
+      {title:"Level", rows: rows(
+        ["Master volume", pct(sel.volume), sel.volume === 0 ? "warn" : null],
+        ["Volume (dB)", sel.volumeDb != null ? sel.volumeDb.toFixed(2) + " dB" : "—"],
+        ["Muted", yes(sel.muted), sel.muted ? "warn" : null],
+        ["Channels (volume)", sel.channelCount], ["Peak meter (snapshot)", sel.peak != null ? (sel.peak*100).toFixed(1) + "%" : "—"])},
+      {title:"Format", rows: rows(
+        ["Default format (device)", fmtStr(sel.deviceFormat)], ["Channel mask", chMask(sel.deviceFormat?.channelMask)],
+        ["Speaker setup (Configure speakers)", layoutName(sel.physicalSpeakers || sel.deviceFormat?.channelMask, sel.deviceFormat?.channels)],
+        ["Hardware accepts (driver query)", channelCheck(sel).hwText],
+        ["Engine mix format", fmtStr(sel.mixFormat)], ["Exclusive mode allowed", yes(sel.exclusiveAllowed)],
+        ["Exclusive apps get priority", yes(sel.exclusivePriority)])},
+      {title:`All ${render ? "playback" : "recording"} endpoints (${all.length})`, rows: all.flatMap(e => [
+        ["sub", e.name || e.id],
+        ["State", e.state + (e.isDefault ? " · default" : "") + (e.isDefaultComm ? " · comms default" : ""), e.state === "Active" ? "ok" : null],
+        ...(e.state === "Active" ? [["Format", fmtStr(e.deviceFormat)], ["Volume", pct(e.volume) + (e.muted ? " · muted" : "")]] : [])])}
+    ] : [{title:"Endpoints", rows:[["Status","No endpoints found","err"]]}]
+  });
+
+  /* engine */
+  const engStatus = worst(svcStatus(audiosrv), svcStatus(aeb)) === "err" ? "err" : (svcStatus(audiosrv) === "ok" && svcStatus(aeb) === "ok" ? "ok" : worst(svcStatus(audiosrv), svcStatus(aeb)));
+  const engine = N({
+    id:`${flow}-engine`, step:"Audio engine", title:"Windows Audio engine", sub:"Audiosrv · audiodg.exe",
+    status: engStatus, statusText: engStatus === "ok" ? (adg && adg.Running ? "Processing" : "Running") : svcStatus(audiosrv) === "ok" ? "Builder issue" : "Service stopped",
+    facts: rows(["Mix", sel ? fmtStr(sel.mixFormat) : "—"], ["Period", sel && sel.periodDefaultMs != null ? `${sel.periodDefaultMs} ms (min ${sel.periodMinMs} ms)` : "—"],
+                ["Effects", sel ? (sel.sysFxDisabled ? "Off" : sel.sysFxDisabled === false ? "On" : "—") : "—"]),
+    about:"The audio engine runs in audiodg.exe (Windows Audio Device Graph Isolation), hosted by the Windows Audio service. In shared mode it mixes every app's stream in 32-bit float, resamples to the endpoint's format, applies effects (APOs: enhancements, spatial sound, loudness, mic noise suppression) and moves buffers to/from the driver once per period.",
+    links:[["Sound settings","ms-settings:sound"],["Spatial sound","ms-settings:sound"]],
+    sections:[
+      {title:"Services & process", rows: rows(
+        ["Windows Audio (Audiosrv)", svcText(audiosrv), svcStatus(audiosrv) === "err" ? "err" : null],
+        ["Audio Endpoint Builder", svcText(aeb), svcStatus(aeb) === "err" ? "err" : null],
+        ["audiodg.exe", adg && adg.Running ? `Running · PID ${adg.Id}${adg.WorkingSetMB != null ? " · " + adg.WorkingSetMB + " MB" : ""}` : "Not running (starts when audio plays)"],
+        ...(!render ? [] : [["Bluetooth AVCTP service", svcText(svc("BthAvctpSvc"))]]))},
+      {title:"Selected endpoint processing", rows: sel ? rows(
+        ["Engine mix format", fmtStr(sel.mixFormat)], ["Hardware format", fmtStr(sel.deviceFormat)],
+        ["Resampling", sel.mixFormat && sel.deviceFormat ? (sel.mixFormat.rate === sel.deviceFormat.rate ? "None (rates match)" : `${sel.mixFormat.rate} → ${sel.deviceFormat.rate} Hz`) : "—"],
+        ["Engine period (default)", sel.periodDefaultMs != null ? sel.periodDefaultMs + " ms" : "—"],
+        ["Engine period (minimum)", sel.periodMinMs != null ? sel.periodMinMs + " ms" : "—"],
+        ["Audio enhancements (APOs)", sel.sysFxDisabled == null ? "—" : sel.sysFxDisabled ? "Disabled" : "Enabled"]) : [["Endpoint","none selected"]]},
+      ...(render && sel ? [{title:"Spatial sound & what apps may send", rows: (() => { const si = spatialInfo(sel); return rows(
+        ["Spatial sound", !si.known ? "Couldn't query" : si.on ? "On" : si.idle ? "Not engaged (0 dynamic objects)" : "Off", si.on ? "ok" : null],
+        ["Spatial availability result", sel.spatial ? sel.spatial.availableHr : "-"],
+        ["Native static bed", si.bed || "-"], ["Max dynamic objects", si.objects != null ? si.objects : "-"],
+        ["Spatial audio apps installed", SPATIAL_APPS().join(", ") || "none detected"],
+        ["Shared-mode 2.0 stream", probeTxt(sel.sharedProbe && sel.sharedProbe["2.0"])],
+        ["Shared-mode 5.1 stream", probeTxt(sel.sharedProbe && sel.sharedProbe["5.1"])],
+        ["Shared-mode 7.1 stream", probeTxt(sel.sharedProbe && sel.sharedProbe["7.1"])],
+        ["Mix format via virtual audio client", fmtStr(sel.virtualMixFormat)]); })()}] : []),
+      {title:"System-wide audio settings", rows: rows(
+        ["Communications ducking", DUCK[S.UserDuckingPreference] ?? (S.UserDuckingPreference == null ? "Reduce other sounds by 80% (default)" : S.UserDuckingPreference)],
+        ["Mono audio", S.MonoAudio == null ? "Off" : yes(S.MonoAudio == 1, "On", "Off"), S.MonoAudio == 1 ? "warn" : null],
+        ["MMCSS SystemResponsiveness", S.SystemResponsiveness != null ? S.SystemResponsiveness + "%" : "—"],
+        ["MMCSS NetworkThrottlingIndex", S.NetworkThrottlingIndex != null ? (S.NetworkThrottlingIndex === 4294967295 ? "Disabled (0xFFFFFFFF)" : S.NetworkThrottlingIndex) : "—"],
+        ["MMCSS 'Pro Audio' priority", S.ProAudioPriority])}
+    ]
+  });
+
+  /* driver + device */
+  const drvStatus = !sel ? "na" : hw ? (hw.DriverVersion || hw.Service ? pnpStatus(hw) : "warn") : "na";
+  const driver = N({
+    id:`${flow}-driver`, step:"Driver", title:"Audio driver", sub: hw ? (hw.Service || "—") + " · PortCls/KS" : "kernel streaming",
+    status: drvStatus, statusText: hw ? (pnpStatus(hw) === "ok" ? "Loaded" : PROBLEM[hw.ErrorCode] ? "Error" : hw.Status) : "Unmatched",
+    facts: hw ? rows(["Provider", hw.DriverProvider || "—"], ["Version", hw.DriverVersion || "—"], ["Date", hw.DriverDate || "—"]) : rows(["Note","Couldn't map endpoint to a device"]),
+    about:"The driver exposes the hardware to Windows as Kernel Streaming (KS) filters, usually through the PortCls port driver plus a vendor or Microsoft class miniport (HD Audio, USB Audio, Bluetooth A2DP/HFP, or ACX on newer systems). The audio engine writes into its DMA buffers each period.",
+    links:[],
+    sections: hw ? [{title:"Driver", rows: rows(
+      ["Driver service", hw.Service], ["Provider", hw.DriverProvider], ["Version", hw.DriverVersion], ["Date", hw.DriverDate],
+      ["INF", hw.InfName], ["Signed", yes(hw.IsSigned), hw.IsSigned === false ? "warn" : null], ["Signer", hw.Signer],
+      ["Device status", PROBLEM[hw.ErrorCode] || hw.Status, pnpStatus(hw) === "ok" ? "ok" : "err"],
+      ["Endpoint KS path", sel?.ksPath])}] : [{title:"Driver", rows:[["Mapping", "This endpoint's KS filter path didn't match a present MEDIA device. Its driver is listed under All audio devices below."], ["Endpoint KS path", sel?.ksPath || "—"]]}, mediaListSection()]
+  });
+  const device = N({
+    id:`${flow}-device`, step:"Hardware", title: render ? "Output hardware" : "Input hardware", sub: hw ? busOf(hw.DeviceID) : "—",
+    status: hw ? pnpStatus(hw) : (sel ? "na" : "err"), statusText: hw ? (pnpStatus(hw) === "ok" ? "Working" : (hw.ErrorCode == 22 ? "Disabled" : "Error")) : (sel ? "Unmatched" : "None"),
+    facts: hw ? rows(["Device", hw.Name], ["Maker", hw.Manufacturer || "—"]) : [],
+    about:"The physical device: an HD Audio codec on the motherboard (Realtek, Conexant, Cirrus), a USB headset or webcam mic, a Bluetooth headset, or the audio function of your GPU (for HDMI/DisplayPort output).",
+    links:[],
+    sections:[hw ? {title:"Device", rows: rows(["Name", hw.Name], ["Manufacturer", hw.Manufacturer], ["Bus", busOf(hw.DeviceID)], ["Class", hw.PNPClass],
+      ["Status", PROBLEM[hw.ErrorCode] || hw.Status, pnpStatus(hw) === "ok" ? "ok" : "err"], ["Instance ID", hw.DeviceID])} : null, mediaListSection()].filter(Boolean)
+  });
+
+  /* apps */
+  const appsStatus = activeSess.length ? "ok" : (render ? "idle" : (micInUse.length ? "ok" : "idle"));
+  const apps = N({
+    id:`${flow}-apps`, step:"Apps", title: render ? "Apps playing" : "Apps recording", sub:"audio sessions",
+    status: appsStatus, statusText: activeSess.length ? `${activeSess.length} active` : (!render && micInUse.length ? "Mic in use" : "Quiet"),
+    list: sessions.filter(s => !s.system).slice(0,5).map(s => ({name: s.process || s.displayName || ("PID " + s.pid), meta: `${s.state}${s.volume != null ? " · " + pct(s.volume) : ""}${s.muted ? " · muted" : ""}`, status: s.state === "Active" ? "ok" : "idle"})),
+    empty: "No sessions on this endpoint",
+    about: render
+      ? "Each app that opens the endpoint gets an audio session with its own volume (this is what the Volume mixer shows). Apps using older APIs (MME/waveOut, DirectSound, XAudio2, Media Foundation) all land here through WASAPI."
+      : "Apps capturing from the selected endpoint. Windows also logs mic use per app through the privacy system; 'in use' entries there mean an app has an open capture stream right now.",
+    links:[["Volume mixer","ms-settings:apps-volume"]],
+    sections:[
+      {title:`Sessions on ${sel ? (sel.name || "endpoint") : "endpoint"} (${sessions.length})`, rows: sessions.length ? sessions.flatMap(s => [
+        ["sub", (s.process || "PID " + s.pid) + (s.system ? " (system sounds)" : "")],
+        ["State", s.state, s.state === "Active" ? "ok" : null], ["Process ID", s.pid], ["Session volume", pct(s.volume)], ["Muted", yes(s.muted), s.muted ? "warn" : null],
+        ["Session meter channels", s.meterChannels != null ? s.meterChannels : "-"],
+        ["Channels carrying sound", (() => { const m = sessionMeter(s); return m ? (m.meters.filter(x => x.v >= SILENT).map(x => x.name).join(" ") || "none (silent)") : "-"; })()]]) : [["Sessions","none"]]},
+      ...(!render ? [privacyAppsSection(mic, "Microphone use by app")] : [])
+    ]
+  });
+
+  if (render){
+    const api = N({
+      id:"render-api", step:"API", title:"WASAPI / Core Audio", sub:"IAudioClient",
+      status: svcStatus(audiosrv) === "ok" ? "ok" : "err", statusText: svcStatus(audiosrv) === "ok" ? "Available" : "Unavailable",
+      facts: rows(["Shared", "via audio engine"], ["Exclusive", sel ? (sel.exclusiveAllowed === false ? "blocked" : "allowed") : "—"]),
+      about:"WASAPI is the bottom of every user-mode audio API. In shared mode a stream is mixed by the audio engine; in exclusive mode one app owns the endpoint and its format, bypassing the engine's mixer and effects (used by some pro-audio and audiophile players).",
+      links:[["Sound settings","ms-settings:sound"]],
+      sections:[{title:"Stream modes for selected endpoint", rows: sel ? rows(
+        ["Shared-mode format (float)", fmtStr(sel.mixFormat)],
+        ["Exclusive mode allowed", yes(sel.exclusiveAllowed), sel.exclusiveAllowed === false ? "warn" : null],
+        ["Exclusive apps take priority", yes(sel.exclusivePriority)],
+        ["Legacy APIs", "MME, DirectSound, XAudio2, Media Foundation → WASAPI"]) : [["Endpoint","none"]]}]
+    });
+    const cc = channelCheck(sel);
+    const mixCh = sel && sel.mixFormat ? sel.mixFormat.channels : cc.devCh;
+    const downByWin = cc.devCh != null && cc.devCh <= 2 && cc.hwMax >= 6 && !isPhonesEp(sel);
+    const upstream = cc.status === "warn" && cc.devCh > 2;
+    const browserSess = activeSess.find(s => BROWSER.test(s.process || ""));
+    apps.ch = {v: upstream ? "2.0?" : activeSess.length ? "?" : "-", s: upstream ? "warn" : "na", label: upstream ? "stream looks stereo" : browserSess ? "source not visible to Windows" : "source channels"};
+    api.ch = {v: mixCh ? layoutName(null, mixCh) : "?", s: downByWin ? "warn" : "na", label: downByWin ? "apps downmix to this" : "stream layout"};
+    engine.ch = {v: mixCh ? layoutName(null, mixCh) : "?", s: downByWin ? "warn" : cc.devCh ? "ok" : "na", label: "engine mix"};
+    endpoint.ch = {v: cc.layout, s: downByWin ? "warn" : cc.devCh ? "ok" : "na", label: downByWin ? "set lower than hardware" : "speaker setup"};
+    driver.ch = {v: cc.devCh ? cc.devCh + " ch" : "?", s: "na", label: "to hardware"};
+    device.ch = {v: cc.hwMax ? (cc.hwMax === 8 ? "7.1" : cc.hwMax === 6 ? "5.1" : "2.0") : "?", s: cc.hwMax ? (cc.hwMax >= 6 ? "ok" : "idle") : "na", label: cc.hwMax ? "max accepted" : "max unknown"};
+    if (downByWin){ endpoint.status = worst(endpoint.status, "warn"); endpoint.statusText = `${cc.layout} (hw ${cc.hwMax === 8 ? "7.1" : "5.1"})`; }
+    if (cc.spatial.on){
+      const fs = focusSession(sel), fm = sessionMeter(fs);
+      const sentCh = fm ? (fm.n > 2 && fm.surr < SILENT && fm.playing ? 2 : fm.n) : null;
+      apps.ch = {v: sentCh ? layoutName(null, sentCh) : "?", s: sentCh ? (sentCh > 2 ? "ok" : "warn") : "na", label: fs ? `${fs.process || "app"} sends` : "nothing playing"};
+      api.ch = {v: cc.offered ? layoutName(null, cc.offered) : "?", s: cc.offered ? (cc.offered > 2 ? "ok" : "warn") : "na", label: "Windows accepts"};
+      engine.ch = {v: cc.spatial.bed || "spatial", s: "ok", label: "spatial renderer"};
+      endpoint.ch = {v: "2.0", s: "ok", label: "binaural (expected)"};
+      driver.ch = {v: "2 ch", s: "na", label: "to headphones"};
+      device.ch = {v: "2.0", s: "ok", label: "headphones"};
+      engine.sub = "Audiosrv · audiodg.exe · spatial renderer";
+      engine.facts = engine.facts.concat([["Spatial", `On${cc.spatial.bed ? " (" + cc.spatial.bed + ")" : ""}`]]);
+    }
+    return {key:"render", title:"Audio playback", flow:"App → WASAPI → Audio engine → Endpoint → Driver → Hardware", live: activeSess.length > 0, toggle:true,
+      nodes:[apps, api, engine, endpoint, driver, device], verdict: cc, verdictFor: sel ? (sel.name || "selected device") : null};
+  }
+
+  /* capture privacy gate */
+  const micBlocked = mic.System === "Deny" || mic.User === "Deny" || mic.Policy == 2;
+  const privacy = N({
+    id:"capture-privacy", step:"Privacy gate", title:"Microphone access", sub:"Capability Access Manager",
+    status: micBlocked ? "err" : (mic.NonPackaged === "Deny" ? "warn" : "ok"),
+    statusText: micBlocked ? "Blocked" : mic.NonPackaged === "Deny" ? "Desktop apps blocked" : "Allowed",
+    facts: rows(["Device", mic.System || "Allow"], ["Your account", mic.User || "Allow"], ["Desktop apps", mic.NonPackaged || "Allow"]),
+    about:"Before an app can open a recording stream, Windows checks the microphone privacy switches (device-wide, per user, per Store app, and 'let desktop apps access'). A blocked app gets silence or an access-denied error even though the hardware works.",
+    links:[["Microphone privacy","ms-settings:privacy-microphone"]],
+    sections:[consentSection(mic, "Microphone"), privacyAppsSection(mic, "Recent microphone use")]
+  });
+  return {key:"capture", title:"Audio recording", flow:"Hardware → Driver → Endpoint → Audio engine → Privacy → App", live: activeSess.length > 0 || micInUse.length > 0, toggle:true,
+    nodes:[device, driver, endpoint, engine, privacy, apps]};
+}
+function mediaListSection(){
+  const m = A(DATA.pnp).filter(p => p.PNPClass === "MEDIA");
+  return {title:`All audio devices (${m.length})`, rows: m.flatMap(p => [["sub", p.Name], ["Status", PROBLEM[p.ErrorCode] || p.Status, pnpStatus(p) === "ok" ? "ok" : "err"], ["Driver", `${p.Service || "—"} · ${p.DriverProvider || "—"} ${p.DriverVersion || ""}`], ["Bus", busOf(p.DeviceID)]])};
+}
+function consentSection(c, label){
+  const pol = c.Policy == 2 ? "Force deny (Group Policy)" : c.Policy == 1 ? "Force allow (Group Policy)" : c.Policy == 0 ? "User in control (policy)" : "Not set";
+  return {title:`${label} privacy switches`, rows: rows(
+    [`${label} access for this device`, c.System || "Allow (default)", c.System === "Deny" ? "err" : null],
+    ["Let apps access (your account)", c.User || "Allow (default)", c.User === "Deny" ? "err" : null],
+    ["Let desktop apps access", c.NonPackaged || "Allow (default)", c.NonPackaged === "Deny" ? "warn" : null],
+    ["Group Policy", pol, c.Policy == 2 ? "err" : null])};
+}
+function privacyAppsSection(c, title){
+  const apps = A(c.Apps);
+  return {title:`${title} (${apps.length})`, rows: apps.length ? apps.flatMap(a => [
+    ["sub", shortApp(a.App) + (a.InUse ? "  ● IN USE" : "")],
+    ["Permission", a.Value || "—", a.Value === "Deny" ? "warn" : null], ["Last used", when(a.LastUsed)], ["Type", a.Packaged ? "Store app" : "Desktop app"], ["Path / package", a.App]]) : [["Apps","No recorded use"]]};
+}
+
+/* ================= CAMERA LANE ================= */
+function cameraLane(){
+  const cams = A(DATA.pnp).filter(p => p.PNPClass === "Camera" || (p.PNPClass === "Image" && /cam|video|ir/i.test((p.Name||"") + (p.Service||""))));
+  const sel = cams.find(c => c.DeviceID === state.sel.camera) || cams.find(c => pnpStatus(c) === "ok") || cams[0] || null;
+  if (sel) state.sel.camera = sel.DeviceID;
+  const cam = (DATA.privacy||{}).webcam || {};
+  const inUse = A(cam.Apps).filter(a => a.InUse);
+  const fs = svc("FrameServer"), fsm = svc("FrameServerMonitor"), cams_ = svc("camsvc");
+  const blocked = cam.System === "Deny" || cam.User === "Deny" || cam.Policy == 2;
+
+  const device = N({
+    id:"cam-device", step:"Hardware", title:"Camera", sub: sel ? busOf(sel.DeviceID) : "—",
+    status: cams.length ? pnpStatus(sel) : "na", statusText: !cams.length ? "None found" : pnpStatus(sel) === "ok" ? "Working" : (sel.ErrorCode == 22 ? "Disabled" : "Error"),
+    picker: cams.map(c => ({id:c.DeviceID, name:c.Name, meta: busOf(c.DeviceID), status: pnpStatus(c), tags: []})), pickerKey:"camera",
+    empty:"No camera devices",
+    about:"The image sensor: an integrated webcam (usually internal USB or MIPI on newer laptops), an external USB webcam, or an IR camera used for Windows Hello face sign-in.",
+    links:[["Camera settings","ms-settings:camera"]],
+    sections: cams.length ? cams.map(c => ({title: c.Name, rows: rows(["Status", PROBLEM[c.ErrorCode] || c.Status, pnpStatus(c) === "ok" ? "ok" : "err"], ["Class", c.PNPClass], ["Manufacturer", c.Manufacturer], ["Bus", busOf(c.DeviceID)], ["Instance ID", c.DeviceID])})) : [{title:"Cameras", rows:[["Found","none"]]}]
+  });
+  const driver = N({
+    id:"cam-driver", step:"Driver", title:"Camera driver", sub: sel ? (sel.Service || "—") + " · AVStream" : "AVStream",
+    status: sel ? pnpStatus(sel) : "na", statusText: sel ? (pnpStatus(sel) === "ok" ? "Loaded" : "Error") : "—",
+    facts: sel ? rows(["Provider", sel.DriverProvider || "—"], ["Version", sel.DriverVersion || "—"], ["Date", sel.DriverDate || "—"]) : [],
+    about:"Camera drivers are AVStream (kernel streaming) minidrivers. Most USB webcams use Microsoft's in-box USB Video Class driver (usbvideo.sys); MIPI cameras use vendor drivers (Intel IPU, Qualcomm) and may add a Device MFT for effects.",
+    links:[],
+    sections: sel ? [{title:"Driver", rows: rows(["Driver service", sel.Service], ["Provider", sel.DriverProvider], ["Version", sel.DriverVersion], ["Date", sel.DriverDate], ["INF", sel.InfName], ["Signed", yes(sel.IsSigned)], ["Signer", sel.Signer])}] : [{title:"Driver", rows:[["Camera","none"]]}]
+  });
+  const fsStat = svcStatus(fs);
+  const frame = N({
+    id:"cam-frameserver", step:"Service", title:"Camera Frame Server", sub:"FrameServer service",
+    status: fsStat === "na" ? "na" : (inUse.length && fsStat === "idle" ? "warn" : fsStat), statusText: fs?.State === "Running" ? "Streaming / ready" : fs?.StartMode === "Disabled" ? "Disabled" : fs ? "Starts on demand" : "Not installed",
+    facts: rows(["Service", fs ? fs.State : "—"], ["Start", fs ? fs.StartMode : "—"]),
+    about:"The Frame Server opens the camera once and shares frames with every app that asks, so several apps can use the camera at the same time. It also applies Windows Studio Effects / camera settings. It starts automatically when an app opens the camera.",
+    links:[["Camera settings","ms-settings:camera"]],
+    sections:[{title:"Services", rows: rows(["Windows Camera Frame Server", svcText(fs), fsStat === "err" ? "err" : null], ["Frame Server Monitor", svcText(fsm)], ["Capability Access Manager", svcText(cams_), svcStatus(cams_) === "err" ? "err" : null])}]
+  });
+  const privacy = N({
+    id:"cam-privacy", step:"Privacy gate", title:"Camera access", sub:"Capability Access Manager",
+    status: blocked ? "err" : (cam.NonPackaged === "Deny" ? "warn" : "ok"), statusText: blocked ? "Blocked" : cam.NonPackaged === "Deny" ? "Desktop apps blocked" : "Allowed",
+    facts: rows(["Device", cam.System || "Allow"], ["Your account", cam.User || "Allow"], ["Desktop apps", cam.NonPackaged || "Allow"]),
+    about:"Windows checks the camera privacy switches before handing frames to an app. A blocked app sees no camera or a black image even when the hardware and driver are fine.",
+    links:[["Camera privacy","ms-settings:privacy-webcam"]],
+    sections:[consentSection(cam, "Camera")]
+  });
+  const mf = mediaFoundationNode("cam-mf", "Capture pipeline", "MediaCapture / MF source reader");
+  const apps = N({
+    id:"cam-apps", step:"Apps", title:"Apps using camera", sub:"privacy usage log",
+    status: inUse.length ? "ok" : "idle", statusText: inUse.length ? `${inUse.length} in use` : "Not in use",
+    list: A(cam.Apps).slice(0,5).map(a => ({name: shortApp(a.App), meta: a.InUse ? "IN USE now" : "last " + when(a.LastUsed), status: a.InUse ? "ok" : (a.Value === "Deny" ? "warn" : "idle")})),
+    empty:"No recorded camera use",
+    about:"Windows records which apps have used the camera and when. An entry marked in use has an open camera stream right now.",
+    links:[["Camera privacy","ms-settings:privacy-webcam"]],
+    sections:[privacyAppsSection(cam, "Camera use by app")]
+  });
+  return {key:"camera", title:"Camera capture", flow:"Camera → Driver → Frame Server → Privacy → Media Foundation → App", live: inUse.length > 0,
+    nodes:[device, driver, frame, privacy, mf, apps]};
+}
+function mediaFoundationNode(id, step, sub){
+  const ok = S.mfplat !== false;
+  const codecs = A(DATA.codecs);
+  const has = n => codecs.some(c => (c.Name||"").toLowerCase().includes(n));
+  return N({
+    id, step:"Media framework", title:"Media Foundation", sub,
+    status: ok ? "ok" : "err", statusText: ok ? "Present" : "Missing",
+    facts: rows(["mfplat.dll", ok ? "present" : "MISSING"], ["HEVC", has("hevc") ? "installed" : "not installed"], ["AV1", has("av1") ? "installed" : "—"]),
+    about:"Media Foundation is Windows' media framework: camera capture (MediaCapture, source reader), decoding and encoding with hardware acceleration (DXVA / D3D11 video), and playback for apps and browsers. 'N' editions of Windows ship without it until the Media Feature Pack is installed.",
+    links:[["Optional features","ms-settings:optionalfeatures"]],
+    sections:[
+      {title:"Framework", rows: rows(["mfplat.dll (Media Foundation)", ok ? "Present" : "Missing: install the Media Feature Pack", ok ? "ok" : "err"], ["mfcore.dll", S.mfcore === false ? "Missing" : "Present"])},
+      {title:`Codec extensions from the Store (${codecs.length})`, rows: codecs.length ? codecs.map(c => [c.Name.replace(/^Microsoft\./, ""), c.Version]) : [["Installed","none detected"]]},
+      {title:"Notable codecs", rows: rows(["HEVC / H.265", has("hevc") ? "Installed" : "Not installed (needed for H.265 files in Windows apps)", has("hevc") ? "ok" : null], ["AV1", has("av1") ? "Installed" : "Not installed"], ["VP9", has("vp9") ? "Installed" : "Not installed"], ["HEIF", has("heif") ? "Installed" : "Not installed"])}
+    ]
+  });
+}
+
+/* ================= DISPLAY LANE ================= */
+function displayLane(){
+  const disps = A(DATA.displays);
+  const mons = A(DATA.monitors);
+  const gpus = A(DATA.gpus);
+  const sel = disps.find(d => d.device === state.sel.display) || disps.find(d => d.primary) || disps[0] || null;
+  if (sel) state.sel.display = sel.device;
+  const code = s => { const m = String(s||"").match(/(?:MONITOR|DISPLAY)\\([^\\]+)\\/i); return m ? m[1].toUpperCase() : null; };
+  const wmiFor = d => d && mons.find(m => code(m.InstanceName) && code(m.InstanceName) === code(d.monitorId));
+  const gpu = (sel && gpus.find(g => g.Name === sel.adapter)) || gpus.find(g => pnpStatus(g) === "ok") || gpus[0] || null;
+  const gpuPnp = gpu && A(DATA.pnp).find(p => (p.DeviceID||"").toUpperCase() === (gpu.PNPDeviceID||"").toUpperCase());
+  const dwm = proc("dwm");
+  const wmi = wmiFor(sel);
+  const hags = S.HwSchMode == 2 ? "On" : S.HwSchMode == 1 ? "Off" : "Default (not set)";
+  const dxg = String(S.DirectXGlobal || "");
+  const dxv = k => { const m = dxg.match(new RegExp(k + "=(\\d)")); return m ? m[1] === "1" : null; };
+
+  const monitor = N({
+    id:"disp-monitor", step:"Display", title:"Monitors", sub: sel ? sel.device.replace(/^\\\\\.\\/, "") : "—",
+    status: disps.length ? "ok" : "warn", statusText: disps.length ? `${disps.length} active` : "None detected",
+    picker: disps.map(d => { const w = wmiFor(d); return {id:d.device, name: (w && w.Name) || d.monitor || d.device, meta:`${d.width}×${d.height} @ ${d.hz} Hz`, status: d.maxHzAtRes > d.hz ? "warn" : "ok", tags:[d.primary && "PRIMARY"].filter(Boolean)}; }),
+    pickerKey:"display", empty:"No active displays",
+    about:"The monitor and its connection. Windows reads its EDID to learn supported modes. A common surprise: the refresh rate running lower than the monitor supports at the current resolution (cable, port, or the setting itself).",
+    links:[["Display settings","ms-settings:display"],["Advanced display","ms-settings:display-advanced"]],
+    sections: disps.length ? disps.map(d => { const w = wmiFor(d); return {title: ((w && w.Name) || d.monitor || d.device) + (d.primary ? " (primary)" : ""), rows: rows(
+      ["Windows display", d.device], ["Driven by", d.adapter], ["Resolution", `${d.width} × ${d.height}`],
+      ["Refresh rate", `${d.hz} Hz`, d.maxHzAtRes > d.hz ? "warn" : null],
+      ["Max refresh at this resolution", d.maxHzAtRes ? d.maxHzAtRes + " Hz" + (d.maxHzAtRes > d.hz ? " (higher rate available)" : "") : "—", d.maxHzAtRes > d.hz ? "warn" : null],
+      ["Highest mode", d.maxWidth ? `${d.maxWidth} × ${d.maxHeight}` + (d.maxWidth > d.width ? " (not native?)" : "") : "—", d.maxWidth > d.width ? "warn" : null],
+      ["Colour depth (desktop)", d.bpp + " bpp"], ["Position", `${d.x}, ${d.y}`], ["Orientation", ["Landscape","Portrait","Landscape (flipped)","Portrait (flipped)"][d.orientation] || d.orientation],
+      ["Connection", w ? w.Connection : "—"], ["Manufacturer code", w ? w.Manufacturer : "—"], ["Model year", w ? w.Year : "—"],
+      ["Physical size", w && w.WidthCm ? `${w.WidthCm} × ${w.HeightCm} cm (${(Math.sqrt(w.WidthCm**2 + w.HeightCm**2)/2.54).toFixed(1)}″)` : "—"],
+      ["Monitor ID", d.monitorId])}; }) : [{title:"Displays", rows:[["Active","none"]]}]
+  });
+  if (sel) monitor.facts = rows(["Mode", `${sel.width}×${sel.height} @ ${sel.hz} Hz`], ["Link", wmi ? wmi.Connection : "—"]);
+  if (sel && sel.maxHzAtRes > sel.hz){ monitor.status = "warn"; monitor.statusText = `${sel.maxHzAtRes} Hz available`; }
+
+  const gpuNode = N({
+    id:"disp-gpu", step:"Hardware", title:"Graphics adapter", sub: gpu ? busOf(gpu.PNPDeviceID) : "—",
+    status: gpu ? pnpStatus(gpu) : "err", statusText: gpu ? (pnpStatus(gpu) === "ok" ? "Working" : "Error") : "Not found",
+    facts: gpu ? rows(["GPU", gpu.Name], ["VRAM", gpu.MemoryGB ? gpu.MemoryGB + " GB" : "—"]) : [],
+    picker: gpus.length > 1 ? gpus.map(g => ({id:g.Name, name:g.Name, meta: g.MemoryGB ? g.MemoryGB + " GB" : "", status: pnpStatus(g), tags: gpu && g.Name === gpu.Name ? ["DRIVING"] : []})) : null, pickerKey:null,
+    about:"The GPU renders and composites the desktop, decodes video in fixed-function hardware, and scans the final image out to each display. Laptops often have two (integrated + discrete), with apps assigned per the graphics preference list.",
+    links:[["Graphics settings","ms-settings:display-advancedgraphics"]],
+    sections: gpus.map(g => ({title:g.Name, rows: rows(["Status", PROBLEM[g.ErrorCode] || g.Status, pnpStatus(g) === "ok" ? "ok" : "err"], ["Vendor", g.AdapterCompatibility], ["Video memory", g.MemoryGB ? g.MemoryGB + " GB" : "—"], ["Current mode (WMI)", g.CurrentRes ? `${g.CurrentRes} @ ${g.CurrentRefresh} Hz · ${g.CurrentBpp} bpp` : "—"], ["Bus", busOf(g.PNPDeviceID)], ["Instance ID", g.PNPDeviceID])}))
+  });
+  const driver = N({
+    id:"disp-driver", step:"Driver", title:"Display driver", sub: gpuPnp ? (gpuPnp.Service || "—") + " · WDDM" : "WDDM",
+    status: gpu ? pnpStatus(gpu) : "na", statusText: gpu ? (pnpStatus(gpu) === "ok" ? "Loaded" : "Error") : "—",
+    facts: gpu ? rows(["Version", gpu.DriverVersion || "—"], ["Date", gpu.DriverDate || "—"]) : [],
+    about:"The WDDM display driver (kernel-mode miniport plus user-mode Direct3D driver). It schedules GPU work, manages video memory, and handles mode changes. If it hangs for longer than the TDR delay, Windows resets it ('display driver stopped responding and has recovered').",
+    links:[["Graphics settings","ms-settings:display-advancedgraphics"]],
+    sections: gpus.map(g => { const p = A(DATA.pnp).find(x => (x.DeviceID||"").toUpperCase() === (g.PNPDeviceID||"").toUpperCase()) || {}; return {title:g.Name, rows: rows(
+      ["Driver version", g.DriverVersion], ["Driver date", g.DriverDate], ["Provider", p.DriverProvider], ["Kernel service", p.Service], ["INF", p.InfName], ["Signed", yes(p.IsSigned)])}; })
+      .concat([{title:"Driver-level settings", rows: rows(["Hardware-accelerated GPU scheduling", hags], ["TDR delay", S.TdrDelay != null ? S.TdrDelay + " s" : "2 s (default)"])}])
+  });
+  const mpoOff = S.OverlayTestMode == 5;
+  const comp = N({
+    id:"disp-dwm", step:"Compositor", title:"Desktop Window Manager", sub:"dwm.exe · DXGI",
+    status: dwm && dwm.Running ? "ok" : "err", statusText: dwm && dwm.Running ? "Compositing" : "Not running",
+    facts: rows(["HAGS", hags], ["Overlays (MPO)", mpoOff ? "Disabled" : "Enabled"]),
+    about:"Every window is drawn into its own surface; DWM composites them with Direct3D into the final frame for each monitor. Full-screen and 'flip model' swap chains can skip composition (independent flip) or use hardware overlay planes (MPO) for lower latency and power.",
+    links:[["Graphics settings","ms-settings:display-advancedgraphics"],["Game Mode","ms-settings:gaming-gamemode"]],
+    sections:[{title:"Compositor", rows: rows(["dwm.exe", dwm && dwm.Running ? `Running · PID ${dwm.Id}${dwm.WorkingSetMB != null ? " · " + dwm.WorkingSetMB + " MB" : ""}` : "Not running", dwm && dwm.Running ? "ok" : "err"],
+      ["Multiplane overlays (MPO)", mpoOff ? "Disabled (OverlayTestMode=5)" : "Enabled (default)", mpoOff ? "warn" : null])},
+     {title:"Graphics settings", rows: rows(["Hardware-accelerated GPU scheduling", hags],
+      ["Optimizations for windowed games", dxv("SwapEffectUpgradeEnable") == null ? "Default" : yes(dxv("SwapEffectUpgradeEnable"), "On", "Off")],
+      ["Variable refresh rate optimization", dxv("VRROptimizeEnable") == null ? "Default" : yes(dxv("VRROptimizeEnable"), "On", "Off")],
+      ["Auto HDR", dxv("AutoHDREnable") == null ? "Default" : yes(dxv("AutoHDREnable"), "On", "Off")],
+      ["Game Mode", S.AutoGameModeEnabled == null ? "On (default)" : yes(S.AutoGameModeEnabled == 1, "On", "Off")])}]
+  });
+  const mf = mediaFoundationNode("disp-mf", "Playback / decode", "decode · DXVA / D3D11 video");
+  const prefs = A(DATA.gpuPrefs);
+  const apps = N({
+    id:"disp-apps", step:"Apps", title:"Apps & GPU choice", sub:"Direct3D / DXGI",
+    status: "ok", statusText: prefs.length ? `${prefs.length} custom` : "Defaults",
+    list: prefs.slice(0,5).map(p => ({name: shortApp(p.App), meta: GPUPREF[p.Pref] ?? ("pref " + p.Pref), status: "idle"})),
+    empty: "No per-app GPU preferences",
+    about:"Apps draw with Direct3D, Vulkan or OpenGL into swap chains that DWM composites. On multi-GPU systems Windows picks the adapter per app; you can override that in Graphics settings, which is what's listed here.",
+    links:[["Graphics settings","ms-settings:display-advancedgraphics"]],
+    sections:[{title:`Per-app GPU preference (${prefs.length})`, rows: prefs.length ? prefs.flatMap(p => [["sub", shortApp(p.App)], ["Preference", GPUPREF[p.Pref] ?? p.Pref], ["Path", p.App]]) : [["Preferences","none set: Windows decides"]]}]
+  });
+  return {key:"display", title:"Video output", flow:"App → Media Foundation → DWM → Driver → GPU → Display", live: !!(dwm && dwm.Running),
+    nodes:[apps, mf, comp, driver, gpuNode, monitor]};
+}
+
+/* ---------------- render ---------------- */
+function nodeHTML(n, i){
+  let body = "";
+  if (n.facts && n.facts.length) body += `<dl class="facts">${n.facts.map(([k,v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`;
+  if (n.picker){
+    if (!n.picker.length) body += `<div class="more">${esc(n.empty || "None")}</div>`;
+    body += `<div class="picker">${n.picker.slice(0,6).map(p => `<button class="pick ${state.sel[n.pickerKey] === p.id ? "on" : ""}" data-pick="${esc(n.pickerKey||"")}" data-id="${esc(p.id)}"><i class="dot ${p.status}"></i><span class="nm">${esc(p.name)}${p.tags.map(t => `<span class="tag">${t}</span>`).join("")}<small>${esc(p.meta||"")}</small></span></button>`).join("")}</div>`;
+    if (n.picker.length > 6) body += `<div class="more">+${n.picker.length - 6} more (click for all)</div>`;
+    if (n.hidden) body += `<div class="more">${n.hidden} inactive hidden</div>`;
+  }
+  if (n.list){
+    body += n.list.length ? `<div class="picker">${n.list.map(p => `<div class="pick" style="cursor:inherit"><i class="dot ${p.status}"></i><span class="nm">${esc(p.name)}<small>${esc(p.meta)}</small></span></div>`).join("")}</div>` : `<div class="more">${esc(n.empty)}</div>`;
+  }
+  if (n.ch) body += `<div class="chrow"><span class="ch ${n.ch.s}">${esc(n.ch.v)}</span>${esc(n.ch.label)}</div>`;
+  return `<div class="node ${n.status} ${state.open === n.id ? "sel" : ""}" data-node="${n.id}" tabindex="0" role="button">
+    <div class="n-top"><span class="n-step">${i+1} · ${esc(n.step)}</span><span class="pill ${n.status}">${esc(n.statusText || LABEL[n.status])}</span></div>
+    <div class="n-title">${esc(n.title)}</div><div class="n-sub">${esc(n.sub)}</div>${body}<i class="arrow"></i></div>`;
+}
+let LANES = [];
+function buildLanes(){
+  for (const k in nodeIndex) delete nodeIndex[k];
+  return [audioLane("render"), audioLane("capture"), cameraLane(), displayLane()];
+}
+function laneSig(lanes){
+  return JSON.stringify(lanes.map(l => [l.live, l.verdict ? [l.verdict.status, l.verdict.title, l.verdict.text.length, l.verdict.groups.map(g => g.label + g.meters.length)] : 0,
+    l.nodes.map(n => [n.status, n.statusText, n.ch && n.ch.v, n.ch && n.ch.s, (n.facts||[]).join(), (n.list||[]).map(x => x.name + x.meta + x.status).join(), (n.picker||[]).map(p => p.id + p.status + p.meta).join()])]));
+}
+function render(){
+  if (WAITING){
+    document.getElementById("lanes").innerHTML = `<div class="more" style="padding:40px 0;font-size:14px">Reading audio endpoints, drivers, displays and settings…</div>`;
+    document.getElementById("summary").innerHTML = ""; document.getElementById("issues").classList.remove("show");
+    return;
+  }
+  const body = document.getElementById("dbody"), keepScroll = body ? body.scrollTop : 0;
+  LANES = buildLanes();
+  LIVE.sig = laneSig(LANES);
+  document.getElementById("lanes").innerHTML = LANES.map(l => `
+    <section class="lane">
+      <div class="lane-h"><h2>${esc(l.title)}</h2><span class="flow">${esc(l.flow)}</span>${l.live ? '<span class="live">● LIVE</span>' : ""}
+      ${l.toggle ? `<label><input type="checkbox" data-toggle="${l.key}" ${state.showAll[l.key] ? "checked" : ""}> show inactive endpoints</label>` : ""}</div>
+      <div class="track ${l.live ? "live" : ""}">${l.nodes.map(nodeHTML).join("")}</div>
+      ${l.verdict ? verdictHTML(l.verdict, l.verdictFor) : ""}
+    </section>`).join("");
+  // summary + issues
+  const all = LANES.flatMap(l => l.nodes.map(n => ({n, lane:l.title})));
+  const errs = all.filter(x => x.n.status === "err"), warns = all.filter(x => x.n.status === "warn");
+  LANES.forEach(l => { if (l.verdict && l.verdict.status === "warn" && (l.verdict.spatial.on || l.verdict.phones || !(l.verdict.devCh <= 2 && l.verdict.hwMax >= 6))) warns.push({lane:l.title, n:{id:l.nodes[0].id, status:"warn", title:"Channel check", statusText:l.verdict.title}}); });
+  document.getElementById("summary").innerHTML =
+    (errs.length ? `<button class="chip err" data-issues>${errs.length} problem${errs.length > 1 ? "s" : ""}</button> ` : "") +
+    (warns.length ? `<button class="chip warn" data-issues>${warns.length} to check</button>` : "") +
+    (!errs.length && !warns.length ? `<span class="chip ok">All paths healthy</span>` : "");
+  const iss = document.getElementById("issues");
+  const list = errs.concat(warns);
+  iss.innerHTML = list.length ? `<strong style="font-size:13px">Needs attention</strong><ul>${list.map(x => `<li data-node="${x.n.id}"><i class="dot ${x.n.status}"></i><b>${esc(x.lane)}</b> › ${esc(x.n.title)}: <span style="color:var(--muted)">${esc(x.n.statusText)}</span></li>`).join("")}</ul>` : "";
+  iss.classList.toggle("show", list.length > 0);
+  if (state.open && nodeIndex[state.open]){ openDrawer(state.open); if (body) body.scrollTop = keepScroll; }
+  paintMeters();
+}
+
+/* ---------------- live mode (inside the AVPathInspector app) ---------------- */
+const WINDOW_MS = 2000;
+const LIVE = {paused:false, win:new Map(), now:new Map(), sig:"", last:0};
+function winMax(k){
+  const w = LIVE.win.get(k); if (!w || !w.length) return null;
+  const out = []; for (const x of w) x.v.forEach((v, i) => { if (!(out[i] >= v)) out[i] = v; });
+  return out;
+}
+function foldWindows(){
+  for (const ep of A(DATA.endpoints)){
+    const mx = winMax("ep:" + ep.id); if (mx){ ep.channelPeaks = mx; ep.channelPeaksMs = WINDOW_MS; }
+    for (const se of A(ep.sessions)){ const sm = winMax("s:" + se.key); if (sm) se.channelPeaks = sm; }
+  }
+}
+function applyMeters(m){
+  const t = performance.now();
+  for (const k in m){
+    LIVE.now.set(k, m[k]);
+    let w = LIVE.win.get(k); if (!w){ w = []; LIVE.win.set(k, w); }
+    w.push({t, v:m[k]});
+    while (w.length && t - w[0].t > WINDOW_MS) w.shift();
+  }
+  for (const [k, w] of LIVE.win) if (!(k in m) && w.length && t - w[w.length - 1].t > WINDOW_MS) { LIVE.win.delete(k); LIVE.now.delete(k); }
+  LIVE.last = t;
+  foldWindows();
+  paintMeters();
+}
+function paintMeters(){
+  document.querySelectorAll("[data-mk]").forEach(el => {
+    const k = el.dataset.mk, i = +el.dataset.mi;
+    const now = (LIVE.now.get(k) || [])[i], hold = (winMax(k) || [])[i];
+    if (now == null) return;
+    el.firstElementChild.style.width = barW(now).toFixed(1) + "%";
+    const row = el.parentElement, db = row.querySelector(".db");
+    if (db) db.textContent = dbStr(hold || 0);
+    row.classList.toggle("silent", (hold || 0) < SILENT);
+  });
+}
+function liveBadge(){
+  const b = document.getElementById("liveBadge");
+  if (!HOST){ return; }
+  b.hidden = false;
+  const stale = performance.now() - LIVE.last > 1500;
+  b.className = "livebadge" + (LIVE.paused ? " paused" : stale ? " stale" : "");
+  b.textContent = WAITING ? "● COLLECTING…" : LIVE.paused ? "❚❚ PAUSED" : stale ? "● NO METER DATA" : "● LIVE 20 Hz";
+}
+if (HOST){
+  document.getElementById("pauseBtn").hidden = false;
+  document.getElementById("refreshBtn").hidden = false;
+  document.getElementById("pauseBtn").onclick = e => {
+    LIVE.paused = !LIVE.paused; e.target.textContent = LIVE.paused ? "Resume" : "Pause";
+    window.chrome.webview.postMessage({type:"pause", value: LIVE.paused}); liveBadge();
+  };
+  document.getElementById("refreshBtn").onclick = e => {
+    e.target.disabled = true; e.target.textContent = "Refreshing…";
+    window.chrome.webview.postMessage({type:"refresh"});
+  };
+  window.chrome.webview.addEventListener("message", ev => {
+    const msg = ev.data; if (!msg || LIVE.paused && msg.type !== "snapshot") return;
+    if (msg.type === "snapshot"){
+      DATA = msg.data; S = DATA.settings || {}; WAITING = false; IS_SAMPLE = false;
+      foldWindows(); paintChrome(); render();
+      const rb = document.getElementById("refreshBtn"); rb.disabled = false; rb.textContent = "Refresh all";
+    } else if (msg.type === "audio"){
+      DATA.endpoints = msg.endpoints || []; if (msg.processes) DATA.processes = msg.processes;
+      foldWindows(); if (laneSig(buildLanes()) !== LIVE.sig) render();
+    } else if (msg.type === "meters"){
+      applyMeters(msg.m || {});
+    }
+  });
+  // verdicts follow the rolling 2 s window; redraw the diagram only when something visible changes
+  setInterval(() => { if (!LIVE.paused && !WAITING && laneSig(buildLanes()) !== LIVE.sig) render(); liveBadge(); }, 500);
+}
+const barW = v => v > 0 ? Math.max(2, Math.min(100, (1 + Math.log10(v) / 3) * 100)) : 0;   // 60 dB scale
+function meterRows(ms, key){ return ms.map((m, i) => { const now = key && LIVE.now.get(key) ? (LIVE.now.get(key)[i] || 0) : m.v; return `<div class="m ${m.v < SILENT ? "silent" : ""}"><span>${esc(m.name)}</span><span class="bar"${key ? ` data-mk="${esc(key)}" data-mi="${i}"` : ""}><i style="width:${barW(now).toFixed(0)}%"></i></span><span class="db">${dbStr(m.v)}</span></div>`; }).join(""); }
+function verdictHTML(v, forName){
+  if (v.groups && v.groups.length){
+    const g = `<div class="meters">${v.groups.map(gr => `<div class="kicker" style="margin:6px 0 3px">${esc(gr.label)}</div>${meterRows(gr.meters, gr.key)}`).join("")}</div>`;
+    return `<div class="verdict ${v.status}"><div><div class="kicker">Channel check: ${esc(forName || "")}</div><h3>${esc(v.title)}</h3>
+      ${v.text.map(t => `<p>${t}</p>`).join("")}${v.fixes.length ? `<ul>${v.fixes.map(f => `<li>${f}</li>`).join("")}</ul>` : ""}</div>${g}</div>`;
+  }
+  const epKey = "ep:" + state.sel.render;
+  const meters = v.meters.length ? `<div class="meters"><div class="kicker" style="margin-bottom:4px">Channel activity (${HOST ? "live, peak hold 2 s" : "peak over " + ((((DATA.endpoints||[]).find(e => e.id === state.sel.render) || {}).channelPeaksMs / 1000 || 0).toFixed(1)) + " s"})</div>` + meterRows(v.meters, epKey) + `</div>`
+    : `<div class="meters"><div class="kicker">Channel activity</div><div class="more" style="font-family:var(--sans)">No per-channel levels yet. ${HOST ? "Waiting for meter data." : "Run the report while audio plays."}</div></div>`;
+  return `<div class="verdict ${v.status}"><div><div class="kicker">Channel check: ${esc(forName || "")}</div><h3>${esc(v.title)}</h3>
+    ${v.text.map(t => `<p>${t}</p>`).join("")}${v.fixes.length ? `<ul>${v.fixes.map(f => `<li>${f}</li>`).join("")}</ul>` : ""}</div>${meters}</div>`;
+}
+function openDrawer(id){
+  const n = nodeIndex[id]; if (!n) return;
+  state.open = id;
+  document.querySelectorAll(".node").forEach(el => el.classList.toggle("sel", el.dataset.node === id));
+  document.getElementById("dhead").innerHTML = `<div class="row"><h3>${esc(n.title)}</h3><span class="pill ${n.status}">${esc(n.statusText || LABEL[n.status])}</span><button class="x" id="dclose" aria-label="Close">×</button></div>
+    <div class="n-sub" style="margin-top:4px">${esc(n.step)} · ${esc(n.sub)}</div><p>${esc(n.about)}</p>
+    ${n.links && n.links.length ? `<div class="links">${n.links.map(([t,u]) => `<a href="${esc(u)}">${esc(t)} ↗</a>`).join("")}</div>` : ""}`;
+  document.getElementById("dbody").innerHTML = (n.sections||[]).map(s => `<div class="sec"><h4>${esc(s.title)}</h4><table class="kv">${s.rows.map(r => r[0] === "sub"
+      ? `<tr class="sub"><td colspan="2">${esc(r[1])}</td></tr>`
+      : `<tr class="${r[2]||""}"><td>${esc(r[0])}</td><td>${esc(r[1] == null || r[1] === "" ? "—" : r[1])}</td></tr>`).join("")}</table></div>`).join("");
+  document.getElementById("drawer").classList.add("open");
+  document.getElementById("dclose").onclick = closeDrawer;
+}
+function closeDrawer(){ state.open = null; document.getElementById("drawer").classList.remove("open"); document.querySelectorAll(".node.sel").forEach(e => e.classList.remove("sel")); }
+
+document.addEventListener("click", e => {
+  const pick = e.target.closest("[data-pick]");
+  if (pick && pick.dataset.pick){ state.sel[pick.dataset.pick] = pick.dataset.id; render(); e.stopPropagation(); return; }
+  if (e.target.closest("[data-toggle]")) return;
+  if (e.target.closest("[data-issues]")){ document.getElementById("issues").scrollIntoView({behavior:"smooth"}); return; }
+  const node = e.target.closest("[data-node]");
+  if (node){ openDrawer(node.dataset.node); return; }
+  if (!e.target.closest(".drawer") && state.open) closeDrawer();
+});
+document.addEventListener("change", e => { const t = e.target.closest("[data-toggle]"); if (t){ state.showAll[t.dataset.toggle] = t.checked; render(); } });
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") closeDrawer();
+  if ((e.key === "Enter" || e.key === " ") && e.target.matches(".node")){ e.preventDefault(); openDrawer(e.target.dataset.node); }
+});
+document.getElementById("exportBtn").onclick = () => {
+  const blob = new Blob([JSON.stringify(DATA, null, 2)], {type:"application/json"});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+  a.download = `av-path-${(DATA.meta||{}).computer || "pc"}-${new Date().toISOString().slice(0,10)}.json`; a.click();
+};
+
+function paintChrome(){
+const M = DATA.meta || {};
+document.getElementById("meta").textContent = `${M.computer || "?"} · ${M.os || ""} build ${M.build || "?"} · captured ${when(M.collected)}`;
+const notes = [];
+if (WAITING) notes.push("Collecting devices, drivers and settings…");
+if (IS_SAMPLE) notes.push("You're looking at <b>sample data</b>. Run the <b>AVPathInspector</b> app to see your own machine.");
+if (M.nativeOk === false) notes.push("Native Core Audio / display queries couldn't run, so endpoint volume, formats, sessions and display modes are missing. Details are in the footer.");
+document.getElementById("banner").innerHTML = notes.map(n => `<div class="banner">${n}</div>`).join("");
+document.getElementById("foot").innerHTML = (HOST
+    ? `Live: meters 20&times;/s, devices and apps every 2 s. Drivers, displays and settings as of ${esc(when(M.collected))} (Refresh all to re-read). ${esc(M.host || "")}${M.isAdmin ? " (elevated)" : ""}.`
+    : `Sample snapshot dated ${esc(when(M.collected))}.`) +
+  ` Settings links (ms-settings:) open the Windows Settings app.` +
+  (A(DATA.warnings).length ? `<br>Collector notes:<br>${A(DATA.warnings).map(w => "• <code>" + esc(w) + "</code>").join("<br>")}` : "");
+}
+paintChrome();
+render();
+liveBadge();
+</script>
+</body>
+</html>
