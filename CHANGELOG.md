@@ -3,9 +3,9 @@
 What changed in each version, newest first. Version numbers follow
 [Semantic Versioning](https://semver.org): *breaking.feature.fix*.
 
-## Unreleased
+## 2.0.0 - 2026-12-19
 
-This will be 2.0.0, the first public release. (Version 1 was a PowerShell report that was never published.)
+First public release. (Version 1 was a PowerShell report that was never published.)
 
 - Live diagram of the audio and video path, with per-channel meters for every device and app.
 - Channel check that names the stage where surround is folded to stereo, with steps to fix it.
