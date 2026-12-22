@@ -13,8 +13,8 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <!-- Runs as a 64-bit process (AudioCollector's PROPVARIANT view assumes 8-byte pointers). -->
     <Prefer32Bit>false</Prefer32Bit>
-    <!-- The only place the version is set. A release tag must match it: 2.0.0 <-> v2.0.0. -->
-    <Version>2.0.0</Version>
+    <!-- The only place the version is set. A release tag must match it: 2.1.0 <-> v2.1.0. -->
+    <Version>2.1.0</Version>
   </PropertyGroup>
 
   <ItemGroup>

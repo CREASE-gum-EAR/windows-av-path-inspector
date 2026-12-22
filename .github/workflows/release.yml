@@ -46,6 +46,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # The release notes are this version's section of CHANGELOG.md: from "## 2.1.0 - <date>" to the next "## ".
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          $notes = @(); $inSection = $false
+          foreach ($line in Get-Content CHANGELOG.md) {
+            if ($line -match '^## ') {
+              if ($inSection) { break }
+              $inSection = $line -match ('^## ' + [regex]::Escape($version) + '( |$)')
+              continue
+            }
+            if ($inSection) { $notes += $line }
+          }
+          $text = ($notes -join "`n").Trim()
+          if (-not $text) { throw "CHANGELOG.md has no '## $version' section. Rename Unreleased to the version first." }
+          Set-Content release-notes.md $text -Encoding utf8
           $files = (Get-ChildItem artifacts/release -File).FullName
-          gh release create $env:GITHUB_REF_NAME $files --draft --verify-tag --generate-notes --title $env:GITHUB_REF_NAME
+          gh release create $env:GITHUB_REF_NAME $files --draft --verify-tag --notes-file release-notes.md --title $env:GITHUB_REF_NAME
           if ($LASTEXITCODE -ne 0) { throw "gh release create failed" }

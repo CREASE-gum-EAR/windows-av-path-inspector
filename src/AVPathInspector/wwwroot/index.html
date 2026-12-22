@@ -41,7 +41,7 @@ main{padding:8px 24px 60px}
 .lane-h .flow{font-family:var(--mono);font-size:11.5px;color:var(--muted)}
 .lane-h .live{font-size:11px;font-weight:700;color:var(--sig);letter-spacing:.6px}
 .lane-h label{font-size:12px;color:var(--muted);margin-left:auto;display:flex;gap:6px;align-items:center;cursor:pointer}
-.track{display:grid;grid-template-columns:repeat(6,minmax(170px,1fr));gap:34px;overflow-x:auto;padding:4px 2px 10px}
+.track{display:grid;grid-template-columns:repeat(var(--n,6),minmax(160px,1fr));gap:34px;overflow-x:auto;padding:4px 2px 10px}
 .node{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:11px 12px 12px;cursor:pointer;min-height:150px;display:flex;flex-direction:column;gap:6px;transition:border-color .12s, box-shadow .12s;text-align:left}
 .node:hover{border-color:var(--line2);box-shadow:0 2px 10px rgba(0,0,0,.06)}
 .node.sel{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 25%,transparent)}
@@ -112,6 +112,30 @@ main{padding:8px 24px 60px}
 .meters .m.silent .bar i{background:var(--na)} .meters .m.silent{color:var(--muted)}
 @media (max-width:900px){.verdict{grid-template-columns:1fr}}
 .foot code{font-family:var(--mono)}
+/* path tree: one branch per app */
+.ptree{overflow-x:auto;overflow-y:hidden;padding:2px 2px 8px}
+.pt-grid{position:relative;display:grid;column-gap:38px;row-gap:8px;align-items:center}
+.pt-svg{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
+.pt-svg path{fill:none;stroke:var(--line2);stroke-width:2}
+.pt-svg path.live{stroke:var(--sig);stroke-dasharray:6 5;animation:dash .9s linear infinite}
+.pt-svg path.bypass{stroke:var(--warn);stroke-dasharray:3 4}
+.pt-svg path.live.bypass{stroke:var(--warn);stroke-dasharray:6 5}
+@keyframes dash{to{stroke-dashoffset:-22}}
+.pt-h{font-family:var(--mono);font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.7px;align-self:end}
+.tn{position:relative;z-index:1;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 10px 7px 12px;cursor:pointer;font-size:12px;min-width:0}
+.tn:hover{border-color:var(--line2);box-shadow:0 2px 8px rgba(0,0,0,.06)}
+.tn.dashed{border-style:dashed}
+.tn.sel{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 25%,transparent)}
+.tn::before{content:"";position:absolute;left:0;top:7px;bottom:7px;width:3px;border-radius:0 3px 3px 0;background:var(--na)}
+.tn.ok::before{background:var(--ok)} .tn.warn::before{background:var(--warn)} .tn.err::before{background:var(--err)} .tn.idle::before{background:var(--idle)}
+.tn-t{font-weight:650;line-height:1.25;word-break:break-word}
+.tn-t .tag{font-size:9.5px;font-weight:700;color:var(--accent);letter-spacing:.3px;text-transform:uppercase}
+.tn-s{font-family:var(--mono);font-size:10.5px;color:var(--muted);word-break:break-word}
+.tn .meters{margin-top:4px;font-size:10px}
+.tn .meters .m{grid-template-columns:28px 1fr 40px;gap:4px}
+.tn .meters .bar{height:6px}
+.tn-c{margin-top:5px;padding-top:4px;border-top:1px dashed var(--line);display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--muted)}
+.tn-c .ch{font-size:10.5px}
 </style>
 </head>
 <body>
@@ -134,7 +158,7 @@ main{padding:8px 24px 60px}
     <span><i class="dot warn"></i>Attention</span>
     <span><i class="dot err"></i>Problem / blocked</span>
     <span><i class="dot na"></i>Not present / unknown</span>
-    <span style="margin-left:auto">Signal flows left → right. Animated connectors mean a stream is live right now. Click any block for full settings.</span>
+    <span style="margin-left:auto">Signal flows left → right. Animated connectors mean a stream is live right now. Click any node or block for full settings.</span>
   </div>
   <div id="lanes"></div>
   <div class="foot" id="foot"></div>
@@ -150,7 +174,7 @@ const SAMPLE = {
  services:[
   {Name:"Audiosrv",DisplayName:"Windows Audio",State:"Running",StartMode:"Auto",ProcessId:2412},
   {Name:"AudioEndpointBuilder",DisplayName:"Windows Audio Endpoint Builder",State:"Running",StartMode:"Auto",ProcessId:1880},
-  {Name:"FrameServer",DisplayName:"Windows Camera Frame Server",State:"Stopped",StartMode:"Manual",ProcessId:0},
+  {Name:"FrameServer",DisplayName:"Windows Camera Frame Server",State:"Running",StartMode:"Manual",ProcessId:4412},
   {Name:"FrameServerMonitor",DisplayName:"Windows Camera Frame Server Monitor",State:"Stopped",StartMode:"Manual",ProcessId:0},
   {Name:"camsvc",DisplayName:"Capability Access Manager Service",State:"Running",StartMode:"Manual",ProcessId:3020},
   {Name:"BthAvctpSvc",DisplayName:"AVCTP service",State:"Running",StartMode:"Manual",ProcessId:3311}],
@@ -160,11 +184,12 @@ const SAMPLE = {
    deviceFormat:{tag:65534,channels:2,rate:48000,bits:24,validBits:24,channelMask:3,subFormat:"00000001-0000-0010-8000-00aa00389b71"},
    mixFormat:{tag:65534,channels:2,rate:48000,bits:32,validBits:32,channelMask:3,subFormat:"00000003-0000-0010-8000-00aa00389b71"},
    volume:0.62,volumeDb:-8.4,muted:false,channelCount:2,peak:0.31,periodDefaultMs:10,periodMinMs:3,physicalSpeakers:3,hwProbe:{"2.0":true,"5.1":true,"7.1":true},channelPeaks:[0.41,0.38],channelPeaksMs:2000,
-   sessions:[{process:"chrome",pid:6620,state:"Active",displayName:"",volume:1,muted:false,system:false},{process:"Spotify",pid:7012,state:"Inactive",displayName:"",volume:0.8,muted:false,system:false},{process:"System Sounds",pid:0,state:"Inactive",displayName:"@%SystemRoot%\\System32\\AudioSrv.Dll,-202",volume:1,muted:false,system:true}]},
-  {id:"{0.0.0.00000000}.{a2}",flow:"render",state:"Active",isDefault:true,isDefaultComm:false,name:"Headphones (USB Audio DAC)",deviceDesc:"Headphones",adapter:"USB Audio DAC",formFactor:3,sysFxDisabled:false,exclusiveAllowed:true,exclusivePriority:true,
+   sessions:[{process:"chrome",pid:6620,state:"Active",displayName:"",volume:1,muted:false,system:false,meterChannels:2,channelPeaks:[0.41,0.38]},{process:"Spotify",pid:7012,state:"Inactive",displayName:"",volume:0.8,muted:false,system:false},{process:"System Sounds",pid:0,state:"Inactive",displayName:"@%SystemRoot%\\System32\\AudioSrv.Dll,-202",volume:1,muted:false,system:true}]},
+  {id:"{0.0.0.00000000}.{a2}",flow:"render",state:"Active",isDefault:true,isDefaultComm:false,name:"Headphones (USB Audio DAC)",deviceDesc:"Headphones",adapter:"USB Audio DAC",formFactor:3,sysFxDisabled:false,spatialFormat:"1459ac38-3875-49bf-bb59-0fe80f4d395d",exclusiveAllowed:true,exclusivePriority:true,
    spatial:{available:true,availableHr:"0x00000000",dynamicObjects:16,staticMask:0x1FFE},sharedProbe:{"2.0":"yes","5.1":"yes","7.1":"yes"},virtualMixFormat:{tag:65534,channels:8,rate:48000,bits:32,validBits:32,channelMask:0x63F,subFormat:"00000003-0000-0010-8000-00aa00389b71"},physicalSpeakers:3,hwProbe:{"2.0":true,"5.1":false,"7.1":false},channelPeaks:[0.35,0.33],channelPeaksMs:2000,ksPath:"{2}.\\\\?\\usb#vid_262a&pid_9302&mi_01#6&2b1d3a&0&0001#{6994ad04-93ef-11d0-a3cc-00a0c9223196}\\global",
    deviceFormat:{tag:65534,channels:2,rate:48000,bits:24,validBits:24,channelMask:3},mixFormat:{tag:65534,channels:2,rate:48000,bits:32,validBits:32,subFormat:"00000003-0000-0010-8000-00aa00389b71"},volume:0.4,volumeDb:-16,muted:false,channelCount:2,peak:0.3,periodDefaultMs:10,periodMinMs:10,
-   sessions:[{process:"vlc",pid:5520,state:"Active",displayName:"",volume:1,muted:false,system:false,meterChannels:2,channelPeaks:[0.36,0.34]}]},
+   sessions:[{process:"vlc",pid:5520,state:"Active",displayName:"",volume:1,muted:false,system:false,meterChannels:2,channelPeaks:[0.36,0.34]},
+     {process:"mpc-hc64",pid:5604,state:"Active",displayName:"",volume:1,muted:false,system:false,meterChannels:6,channelPeaks:[0.22,0.21,0.55,0.12,0.08,0.09]}]},
   {id:"{0.0.0.00000000}.{a3}",flow:"render",state:"Unplugged",isDefault:false,isDefaultComm:false,name:"DELL U2723QE (NVIDIA High Definition Audio)",deviceDesc:"DELL U2723QE",adapter:"NVIDIA High Definition Audio",formFactor:9,ksPath:"{2}.\\\\?\\hdaudio#func_01&ven_10de&dev_009a&subsys_10de1ad1&rev_1001#5&2f1d0e6&0&0001#{6994ad04-93ef-11d0-a3cc-00a0c9223196}\\ewave01"},
   {id:"{0.0.1.00000000}.{c1}",flow:"capture",state:"Active",isDefault:true,isDefaultComm:true,name:"Microphone Array (Realtek(R) Audio)",deviceDesc:"Microphone Array",adapter:"Realtek(R) Audio",formFactor:4,sysFxDisabled:false,exclusiveAllowed:true,exclusivePriority:false,ksPath:"{2}.\\\\?\\hdaudio#func_01&ven_10ec&dev_0257&subsys_17aa22be&rev_1000#4&1c2a1c8b&0&0001#{6994ad04-93ef-11d0-a3cc-00a0c9223196}\\emicinwave",
    deviceFormat:{tag:65534,channels:4,rate:48000,bits:16,validBits:16,channelMask:0},mixFormat:{tag:65534,channels:4,rate:48000,bits:32,validBits:32,subFormat:"00000003-0000-0010-8000-00aa00389b71"},volume:0.75,volumeDb:12,muted:false,channelCount:4,peak:0.04,periodDefaultMs:10,periodMinMs:3,
@@ -183,6 +208,8 @@ const SAMPLE = {
  gpus:[{Name:"NVIDIA GeForce RTX 4070",Status:"OK",ErrorCode:0,DriverVersion:"32.0.15.6614",DriverDate:"2024-11-20",VideoProcessor:"NVIDIA GeForce RTX 4070",AdapterCompatibility:"NVIDIA",MemoryGB:12,PNPDeviceID:"PCI\\VEN_10DE&DEV_2786&SUBSYS_51111458&REV_A1\\4&2283F625&0&0019",CurrentRes:"3840 x 2160",CurrentRefresh:60,CurrentBpp:32,VideoModeDescription:"3840 x 2160 x 4294967296 colors"}],
  displays:[{device:"\\\\.\\DISPLAY1",adapter:"NVIDIA GeForce RTX 4070",primary:true,width:3840,height:2160,bpp:32,hz:60,x:0,y:0,orientation:0,maxHzAtRes:60,maxWidth:3840,maxHeight:2160,monitor:"Dell U2723QE",monitorId:"MONITOR\\DELA1E4\\{4d36e96e-e325-11ce-bfc1-08002be10318}\\0001"},
            {device:"\\\\.\\DISPLAY2",adapter:"NVIDIA GeForce RTX 4070",primary:false,width:1920,height:1080,bpp:32,hz:60,x:3840,y:0,orientation:0,maxHzAtRes:144,maxWidth:1920,maxHeight:1080,monitor:"Generic PnP Monitor",monitorId:"MONITOR\\AOC2402\\{4d36e96e-e325-11ce-bfc1-08002be10318}\\0002"}],
+ cameraActivity:[{name:"C922 Pro Stream Webcam",symbolicLink:"\\\\?\\USB#VID_046D&PID_085C&MI_00#7&2e1a9c&0&0000#{e5323777-f976-4f5b-9b55-b94699c46e44}\\GLOBAL",
+   processes:[{pid:8840,process:"Teams",streaming:true,mode:"controller"}]}],
  monitors:[{InstanceName:"DISPLAY\\DELA1E4\\5&2f1d0e6&0&UID4353_0",Name:"DELL U2723QE",Manufacturer:"DEL",Serial:"XXXX",Year:2023,Connection:"DisplayPort (external)",WidthCm:60,HeightCm:34},
            {InstanceName:"DISPLAY\\AOC2402\\5&2f1d0e6&0&UID4354_0",Name:"24G2W1G4",Manufacturer:"AOC",Serial:"",Year:2022,Connection:"HDMI",WidthCm:53,HeightCm:30}],
  settings:{HwSchMode:2,TdrDelay:null,OverlayTestMode:null,SystemResponsiveness:20,NetworkThrottlingIndex:10,ProAudioPriority:1,UserDuckingPreference:1,MonoAudio:0,AutoGameModeEnabled:1,DirectXGlobal:"SwapEffectUpgradeEnable=1;VRROptimizeEnable=0;",mfplat:true,mfcore:true},
@@ -191,11 +218,28 @@ const SAMPLE = {
   microphone:{System:"Allow",User:"Allow",NonPackaged:"Allow",Policy:null,Apps:[{App:"MSTeams_8wekyb3d8bbwe",Packaged:true,Value:"Allow",LastUsed:"2026-12-05T21:20:00",InUse:true},{App:"C:\\Program Files\\Zoom\\bin\\Zoom.exe",Packaged:false,Value:"Allow",LastUsed:"2026-12-04T15:02:11",InUse:false}]}},
  codecs:[{Name:"Microsoft.HEVCVideoExtension",Version:"2.2.9.0"},{Name:"Microsoft.AV1VideoExtension",Version:"1.1.62361.0"},{Name:"Microsoft.VP9VideoExtensions",Version:"1.2.1.0"},{Name:"Microsoft.WebMediaExtensions",Version:"1.1.1295.0"},{Name:"DolbyLaboratories.DolbyAccess",Version:"3.20.4.0"}],
  gpuPrefs:[{App:"C:\\Games\\Steam\\steamapps\\common\\Cyberpunk 2077\\bin\\x64\\Cyberpunk2077.exe",Pref:2},{App:"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",Pref:1}],
+ audioFx:{
+  endpoints:{
+   "{a1}":{slots:[{slot:"SFX",set:"composite",clsids:["{C9453E73-8C5C-4463-9984-AF8BAB2F5447}","{905069CC-CF0D-4EAD-B7D7-FBC5A9E38BD5}"]},{slot:"MFX",set:"composite",clsids:["{90609662-991C-4873-BA68-8FF2D57B230B}"]},{slot:"EFX",set:"composite",clsids:["{13AB3EBD-137E-4903-9D89-60BE8277FD17}"]}],
+     modes:{SFX:["{C18E2F7E-933D-4965-B7D1-1EEF228D2AF3}","{9E90EA20-B493-4FD1-A1A8-7E1361A956CF}"],MFX:["{C18E2F7E-933D-4965-B7D1-1EEF228D2AF3}","{4780004E-7133-41D8-8C74-660DADD2C0EE}"]}},
+   "{a2}":{slots:[{slot:"SFX",set:"legacy",clsids:["{EACD2258-FCAC-4FF4-B36D-419E924A6D79}"]},{slot:"MFX",set:"legacy",clsids:["{EC1CC9CE-FAED-4822-828A-82A81A6F018F}"]}]},
+   "{c1}":{slots:[{slot:"MFX",set:"composite",clsids:["{A060D0CB-D447-44B0-89D1-7E6D3198B86B}"]}]}},
+  apos:{
+   "{C9453E73-8C5C-4463-9984-AF8BAB2F5447}":{name:"WM audio LFX APO",className:"WM LFX APO",dll:"C:\\WINDOWS\\System32\\WMALFXGFXDSP.dll",company:"Microsoft Corporation",product:"Microsoft® Windows® Operating System",version:"10.0.26100.1"},
+   "{13AB3EBD-137E-4903-9D89-60BE8277FD17}":{name:"WM audio GFX APO",className:"WM GFX APO",dll:"C:\\WINDOWS\\System32\\WMALFXGFXDSP.dll",company:"Microsoft Corporation",product:"Microsoft® Windows® Operating System",version:"10.0.26100.1"},
+   "{905069CC-CF0D-4EAD-B7D7-FBC5A9E38BD5}":{name:"CRtkAPOSFX2",className:"RtkAPOSFX2 Class",dll:"C:\\WINDOWS\\System32\\DriverStore\\FileRepository\\realtekuapo2.inf_amd64_0000\\RltkAPOU642.dll",company:"Realtek Semiconductor Corp.",product:"Realtek Audio APO",version:"1.0.0.1"},
+   "{90609662-991C-4873-BA68-8FF2D57B230B}":{name:"CRtkAPOMFX2",className:"RtkAPOMFX2 Class",dll:"C:\\WINDOWS\\System32\\DriverStore\\FileRepository\\realtekuapo2.inf_amd64_0000\\RltkAPOU642.dll",company:"Realtek Semiconductor Corp.",product:"Realtek Audio APO",version:"1.0.0.1"},
+   "{A060D0CB-D447-44B0-89D1-7E6D3198B86B}":{name:"CRtkRecMFX2",className:"RtkRecMFX2 Class",dll:"C:\\WINDOWS\\System32\\DriverStore\\FileRepository\\realtekuapo2.inf_amd64_0000\\RltkAPOU642.dll",company:"Realtek Semiconductor Corp.",product:"Realtek Audio APO",version:"1.0.0.1"},
+   "{EACD2258-FCAC-4FF4-B36D-419E924A6D79}":{name:"EqualizerAPO",className:"EqualizerAPO Pre-Mix Class",dll:"C:\\Program Files\\EqualizerAPO\\EqualizerAPO.dll",company:null,product:"EqualizerAPO 64 bit",version:"1.4.2.0"},
+   "{EC1CC9CE-FAED-4822-828A-82A81A6F018F}":{name:"EqualizerAPO",className:"EqualizerAPO Post-Mix Class",dll:"C:\\Program Files\\EqualizerAPO\\EqualizerAPO.dll",company:null,product:"EqualizerAPO 64 bit",version:"1.4.2.0"}},
+  equalizerApo:{installPath:"C:\\Program Files\\EqualizerAPO",configPath:"C:\\Program Files\\EqualizerAPO\\config",version:"1.4.2.0",devices:["{a2}"],configError:null,
+   config:[{file:"config.txt",cmd:"Device",args:"Headphones {a2}"},{file:"config.txt",cmd:"Preamp",args:"-6 dB"},{file:"config.txt",cmd:"Include",args:"headphones-eq.txt"},{file:"headphones-eq.txt",cmd:"GraphicEQ",args:"25 0; 40 2; 100 1; 1000 0; 8000 -2; 16000 -4"}]},
+  software:[{product:"Dolby DAX",kind:"apo",running:true,items:["service DolbyDAXAPI (Running)"]}]},
  warnings:[]
 };
 
 const HOST = !!(window.chrome && window.chrome.webview);   // running inside the AVPathInspector app
-const EMPTY = {meta:{computer:"…", os:"Collecting", build:"", collected:null}, services:[], processes:[], endpoints:[], pnp:[], gpus:[], displays:[], monitors:[], settings:{}, privacy:{}, codecs:[], gpuPrefs:[], warnings:[]};
+const EMPTY = {meta:{computer:"…", os:"Collecting", build:"", collected:null}, services:[], processes:[], endpoints:[], pnp:[], gpus:[], displays:[], monitors:[], settings:{}, privacy:{}, codecs:[], gpuPrefs:[], audioFx:{}, warnings:[]};
 let DATA = window.__AVDATA || (HOST ? EMPTY : SAMPLE);
 let IS_SAMPLE = !window.__AVDATA && !HOST;
 let WAITING = HOST && !window.__AVDATA;
@@ -297,15 +341,101 @@ function bedName(mask){
    (2026-12-06): IsSpatialAudioStreamAvailable returns S_OK with 0 objects on a device whose spatial
    sound is Off, so `available` alone proves nothing. `idle` = API answers but no renderer is engaged
    (spatial sound off, or a format is selected but not active on this endpoint). */
+/* SpatialAudioFormatSubtype GUIDs (Windows.Media.Audio). ep.spatialFormat is the one picked in Settings, "" when
+   spatial sound is off, missing when unknown. It's read from an undocumented property; see docs/hardware-testing.md. */
+const SPATIAL_FORMATS = {
+  "b53d940c-b846-4831-9f76-d102b9b725a0": "Windows Sonic for Headphones",
+  "1459ac38-3875-49bf-bb59-0fe80f4d395d": "Dolby Atmos for Headphones",
+  "4c81e564-c8ef-4ad9-9f2c-9ef995533790": "Dolby Atmos for home theater",
+  "a289735d-fa3e-4e35-9d7d-b6f896acb2e7": "Dolby Atmos for home theater",
+  "4444acb0-8dc0-4c2c-a0d8-2c76db470f86": "DTS Headphone:X",
+  "adafd3c6-ac4c-404a-836a-9615e9060564": "DTS:X Ultra",
+  "10201b4a-3322-4967-bf40-2caa9bafca44": "DTS:X for home theater"};
 function spatialInfo(ep){
   const sp = ep && ep.spatial;
-  if (!sp) return {known:false, on:false, idle:false};
+  const f = ep ? ep.spatialFormat : null;
+  const name = f ? (SPATIAL_FORMATS[f] || "Third-party spatial renderer") : null;
+  const vendor = /dolby/i.test(name || "") ? "dolby" : /dts/i.test(name || "") ? "dts" : name ? "microsoft" : null;
+  if (!sp) return {known:false, on:false, idle:false, name, vendor, picked: f};
   const objs = sp.dynamicObjects;
   const on = objs != null ? objs > 0 : sp.available === true;
   const idle = !on && sp.available === true && objs === 0;
-  return {known:true, on, idle, objects: objs, bed: bedName(sp.staticMask), hr: sp.availableHr};
+  return {known:true, on, idle, objects: objs, bed: bedName(sp.staticMask), hr: sp.availableHr, name, vendor, picked: f};
 }
 const isPhonesEp = ep => !!ep && (ep.formFactor === 3 || ep.formFactor === 5 || /^BTH/i.test(ksToInstance(ep.ksPath) || ""));
+
+/* ---------------- audio effects (APOs) and other things that change the path ----------------
+   From EffectsCollector.cs, which reads each endpoint's FxProperties registry key. Pre-mix effects (SFX, legacy
+   LFX) run on each app's stream; post-mix effects (MFX, EFX, legacy GFX) run on the mix. Composite lists
+   (Windows 10 1803+) hold several effects per slot. When a slot has both an older single entry and a composite
+   list, Microsoft doesn't document which one Windows loads, so the page shows both and calls it unconfirmed.
+   This is what is registered for a device, not proof that each effect loaded (that needs admin rights). */
+const FXD = () => DATA.audioFx || {};
+const epGuid = ep => { const m = String((ep && ep.id) || "").match(/\{[^{}]+\}$/); return m ? m[0].toLowerCase() : null; };
+const SLOT_ORDER = ["LFX","SFX","MFX","EFX","GFX"];
+const SLOT_TXT = {LFX:"Before the mix (legacy LFX slot)", SFX:"Before the mix, on each app's stream (SFX)", MFX:"After the mix, per processing mode (MFX)",
+  EFX:"After the mix, last before the device (EFX)", GFX:"After the mix (legacy GFX slot)"};
+const PRE_SLOT = new Set(["LFX","SFX"]);
+const SET_TXT = {legacy:"single entry", composite:"composite list", offload:"hardware offload", compositeOffload:"hardware offload, composite list",
+  keyword:"voice keyword detector", compositeKeyword:"voice keyword detector, composite list"};
+const RAW_MODE = "{9E90EA20-B493-4FD1-A1A8-7E1361A956CF}";
+const MODE_NAME = {"{C18E2F7E-933D-4965-B7D1-1EEF228D2AF3}":"Default", [RAW_MODE]:"Raw (no effects)", "{4780004E-7133-41D8-8C74-660DADD2C0EE}":"Media",
+  "{B26FEB0D-EC94-477C-9494-D1AB8E753F6E}":"Movie", "{98951333-B9CD-48B1-A0A3-FF40682D73F7}":"Communications", "{FC1CFC9B-B9D6-4CFA-B5E0-4BB2166878B2}":"Speech",
+  "{9CF2A70B-F377-403B-BD6B-360863E0355C}":"Notification"};
+function apoInfo(clsid){
+  const a = (FXD().apos || {})[clsid] || {};
+  const hay = [a.name, a.className, a.dll, a.company, a.product].join(" ");
+  const V = [[/equalizerapo/i,"Equalizer APO","user"], [/dolby/i,"Dolby"], [/\bdts/i,"DTS"], [/nahimic|a-volute/i,"Nahimic"], [/waves|maxxaudio/i,"Waves MaxxAudio"],
+    [/realtek|\brtk|rltk/i,"Realtek"], [/conexant|synaptics|smartaudio/i,"Conexant / Synaptics"], [/creative|\bsbx/i,"Creative"], [/sonic ?studio/i,"ASUS Sonic Studio"],
+    [/fxsound/i,"FxSound","user"], [/intel/i,"Intel"], [/WMALFXGFXDSP|microsoft/i,"Windows enhancements","windows"]];
+  const hit = V.find(([rx]) => rx.test(hay));
+  const vendor = hit ? hit[1] : (a.company || a.product || a.name || "Unknown effect");
+  const kind = (hit && hit[2]) || (/\\DriverStore\\/i.test(a.dll || "") ? "driver" : a.dll ? "installed" : "unregistered");
+  return {clsid, vendor, kind, name: a.name || a.className || clsid, dll: a.dll || null, company: a.company || null, version: a.version || null, registered: !!a.dll};
+}
+const sameSet = (x, y) => x.length === y.length && x.every(v => y.includes(v));
+function eqConfigFor(q, g){
+  const lines = A(q && q.config), is = rx => lines.filter(l => rx.test(l.cmd || ""));
+  const dev = is(/^device$/i);
+  // Equalizer APO's Device: can also match by name, so "not by ID" isn't proof that it skips this device.
+  const applies = !dev.length ? "all" : dev.some(l => /(^|\s)all(\s|$)/i.test(l.args || "") || (g && String(l.args || "").toLowerCase().includes(g))) ? "yes" : "unknown";
+  return {lines, dev, applies, copy: is(/^copy$/i), vst: is(/^vstplugin$/i), filters: is(/^(filter|graphiceq|convolution|preamp|delay)$/i), conditional: is(/^if$/i).length > 0};
+}
+function fxFor(ep){
+  const fx = FXD(), g = epGuid(ep), e = g && fx.endpoints ? fx.endpoints[g] : null;
+  const slots = A(e && e.slots);
+  const main = slots.filter(s => s.set === "legacy" || s.set === "composite");
+  const items = main.flatMap(s => A(s.clsids).map(c => Object.assign(apoInfo(c), {slot: s.slot, set: s.set, pre: PRE_SLOT.has(s.slot)})));
+  const list = (slot, set) => A((main.find(s => s.slot === slot && s.set === set) || {}).clsids);
+  const both = ["SFX","MFX","EFX"].filter(sl => list(sl, "legacy").length && list(sl, "composite").length && !sameSet(list(sl, "legacy"), list(sl, "composite")));
+  const eq = items.filter(i => i.vendor === "Equalizer APO");
+  const q = fx.equalizerApo || null;
+  const modes = (e && e.modes) || {};
+  return {known: !!fx.endpoints, guid: g, items, pre: items.filter(i => i.pre), post: items.filter(i => !i.pre), both, eq,
+    // Measured (2026-12-21/22, Dolby Atmos for Headphones): with spatial sound on, a 2-channel stream still went
+    // through Equalizer APO while a 6-channel stream went to the spatial renderer without it. See streamRoute().
+    eqSpatial: eq.length > 0 && spatialInfo(ep).on,
+    vendors: [...new Set(items.map(i => i.vendor))], modes, raw: Object.values(modes).some(l => A(l).includes(RAW_MODE)),
+    offload: slots.filter(s => /offload/i.test(s.set)), eqApo: q, eqHere: !!(q && g && A(q.devices).includes(g)), eqCfg: q ? eqConfigFor(q, g) : null};
+}
+const fxNames = l => l.length ? [...new Set(l.map(i => i.vendor))].join(", ") : "none";
+const epByGuid = g => A(DATA.endpoints).find(e => epGuid(e) === g);
+/* Capture devices with "Listen to this device" on: Windows plays them through a playback device. */
+function listenSources(){
+  return Object.entries(FXD().endpoints || {}).filter(([, v]) => v.listen === true).map(([g, v]) => {
+    const src = epByGuid(g), t = v.listenTarget ? A(DATA.endpoints).find(e => e.id === v.listenTarget || epGuid(e) === String(v.listenTarget).toLowerCase()) : null;
+    return {name: (src && src.name) || g, target: t ? (t.name || t.id) : v.listenTarget ? v.listenTarget : "the default playback device", targetId: t ? t.id : null};
+  });
+}
+/* A virtual device hands its audio to a program instead of hardware (VB-CABLE, Voicemeeter, Sonar, NVIDIA Broadcast...). */
+const VIRTUAL_RX = /virtual|vb-audio|voicemeeter|\bcable\b|sonar|fxsound|boom ?3d|broadcast|wave ?link|krisp|steam streaming|audiorelay/i;
+function virtualInfo(ep){
+  if (!ep) return null;
+  const hw = hwForEndpoint(ep), inst = (hw && hw.DeviceID) || ksToInstance(ep.ksPath) || "";
+  const byBus = /^(ROOT|SWD)\\/i.test(inst) && !/^SWD\\MMDEVAPI/i.test(inst);
+  const byName = VIRTUAL_RX.test([ep.adapter, hw && hw.Name, hw && hw.Manufacturer].join(" "));
+  return byBus || byName ? {name: (hw && hw.Name) || ep.adapter || ep.name || "virtual device", byBus, byName} : null;
+}
 const SPATIAL_APPS = () => A(DATA.codecs).filter(c => /^(DolbyLaboratories|DTSInc)\./i.test(c.Name || "")).map(c => c.Name.split(".").pop());
 function sharedBest(ep){
   const p = ep && ep.sharedProbe; if (!p) return null;
@@ -322,11 +452,13 @@ function sessionMeter(sess){
   const surr = Math.max(0, ...m.filter(x => x.name !== "FL" && x.name !== "FR").map(x => x.v));
   return {n, meters:m, front, surr, playing: Math.max(front, surr) >= AUDIBLE};
 }
-const PLAYER = /^(vlc|mpc-hc64|mpc-hc|mpc-be64|mpc-be|mpv|potplayermini64|potplayermini|kodi|jellyfin(media)?player|plex|wmplayer|microsoft\.media\.player|video\.ui)$/i;
+/* The app the channel check judges, chosen by what each app sends, never by its name: first an app whose
+   surround channels carry sound, then one with more channels, then any app making sound, then the loudest. */
 function focusSession(ep){
   const ss = A(ep && ep.sessions).filter(x => x.state === "Active" && !x.system);
   if (!ss.length) return null;
-  const score = x => { const m = sessionMeter(x); return (PLAYER.test(x.process||"") || BROWSER.test(x.process||"") ? 10 : 0) + (m ? Math.max(m.front, m.surr) : 0); };
+  const score = x => { const m = sessionMeter(x); if (!m) return 0;
+    return (m.surr >= AUDIBLE ? 4 : 0) + (m.n > 2 ? 2 : 0) + (m.playing ? 1 : 0) + Math.max(m.front, m.surr); };
   return ss.slice().sort((a,b) => score(b) - score(a))[0];
 }
 function appTips(r, name, ep){
@@ -349,8 +481,62 @@ function appTips(r, name, ep){
   }
 }
 
-/* Works out where a multichannel stream gets folded down to stereo for one playback endpoint. */
+/* Where one app's stream goes on a playback device. With spatial sound on, Windows splits streams by type:
+   2-channel ones are mixed through the device's effects, surround ones go straight to the spatial renderer
+   (measured with Equalizer APO and Dolby Atmos for Headphones; see docs/hardware-testing.md).
+   Returns null when spatial sound is off or the channel count is unknown. */
+function streamRoute(ep, s){
+  if (!ep || ep.flow !== "render" || !spatialInfo(ep).on || !s || !s.meterChannels) return null;
+  return s.meterChannels > 2 ? "spatial" : "mix";
+}
+const ROUTE_TXT = {spatial:"to the spatial renderer, skipping the device's effects", mix:"through the device's effects, then the spatial renderer"};
+function routedSessions(ep){
+  const ss = A(ep && ep.sessions).filter(s => s.state === "Active" && !s.system);
+  const by = r => ss.filter(s => streamRoute(ep, s) === r);
+  return {spatial: by("spatial"), mix: by("mix")};
+}
+const sessName = s => s.process || s.displayName || ("PID " + s.pid);
+
+/* The channel check plus what other parts of the path do to it: Mono audio, a virtual device, Equalizer APO. */
 function channelCheck(ep){
+  const r = channelCheckCore(ep);
+  if (!ep || ep.flow !== "render") return r;
+  const fx = fxFor(ep), vi = virtualInfo(ep);
+  const playing = A(ep.sessions).filter(s => s.state === "Active" && !s.system);
+  if (playing.length > 1){
+    const fs = focusSession(ep);
+    const desc = s => { const m = sessionMeter(s), rt = streamRoute(ep, s);
+      const what = !m ? "no meter yet" : !m.playing ? `${m.n} ch, silent` : m.n > 2 ? `${m.n} ch, ${m.surr >= AUDIBLE ? "surround carries sound" : "only front left/right carry sound"}` : `${m.n} ch (stereo)`;
+      return `<b>${esc(sessName(s))}</b> (${what}${rt ? rt === "spatial" ? ", skips the effects" : ", through the effects" : ""})${s === fs ? " is the one checked above" : ""}`; };
+    r.text.push(`${playing.length} apps are playing on this device: ${playing.map(desc).join("; ")}.`);
+  }
+  if (vi) r.text.unshift(`<b>${esc(ep.name || "This device")} is a virtual device</b> (${esc(vi.name)}). Its audio goes to a program, not to hardware. That program may process it and play it on another device, and Windows can't see what it does there. Check that program's output settings, or select the real device in the Endpoint block.`);
+  if (fx.eqHere){
+    const cfg = fx.eqCfg || {copy:[]};
+    if (ep.sysFxDisabled) r.text.push("<b>Equalizer APO</b> is installed on this device, but Audio enhancements are Off, so Windows skips it.");
+    else if (fx.eqSpatial){
+      const rs = routedSessions(ep), names = l => l.map(s => esc(sessName(s))).join(", ");
+      r.text.push("<b>Equalizer APO only affects stereo apps here.</b> With spatial sound on, Windows sends streams with more than 2 channels straight to the spatial renderer, so they skip Equalizer APO. 2-channel streams still go through it. (Measured: with Dolby Atmos on, the preamp changed a stereo YouTube video but not a 5.1 film playing at the same time.)"
+        + (rs.spatial.length ? ` Skipping it now: <b>${names(rs.spatial)}</b>.` : "") + (rs.mix.length ? ` Going through it now: <b>${names(rs.mix)}</b>.` : ""));
+      if (rs.spatial.length) r.fixes.push("To equalize surround content with spatial sound on, use the player's own equalizer, which runs before the spatial renderer (VLC: <b>Tools &rarr; Effects and Filters &rarr; Equalizer</b>), or Dolby Access's equalizer if it has one for your device.");
+    }
+    else r.text.push(`<b>Equalizer APO</b> is installed on this device (${[...new Set(fx.eq.map(i => i.pre ? "before" : "after"))].join(" and ")} the mix).`);
+    if (!ep.sysFxDisabled && cfg.copy.length) r.text.push(`Its config copies channels (${cfg.copy.map(l => `<code>${esc(l.args)}</code>`).join(", ")}), so what each channel carries can change after the app sends it.`);
+  }
+  if (S.MonoAudio == 1){
+    const before = r.title;
+    r.mono = true;
+    r.text.unshift("<b>Mono audio is on</b> (Settings &rarr; Accessibility &rarr; Audio). Windows mixes all channels into one and plays it on every output, so surround and the positioning from Windows Sonic or Dolby Atmos are lost, whatever the rest of this check finds.",
+      `The rest of the check: ${esc(before)}.`);
+    r.fixes.unshift("Turn off <b>Mono audio</b>: Settings &rarr; Accessibility &rarr; Audio.");
+    r.title = "Mono audio is on: all channels are mixed into one";
+    if (RANK[r.status] < RANK.warn) r.status = "warn";
+  }
+  return r;
+}
+
+/* Works out where a multichannel stream gets folded down to stereo for one playback endpoint. */
+function channelCheckCore(ep){
   const r = {status:"na", title:"No playback device", text:[], fixes:[], meters:[], groups:[], devCh:null, layout:"?", hwMax:null, hwText:"unknown", spatial:{known:false,on:false}};
   if (!ep) return r;
   const fmt = ep.deviceFormat || ep.mixFormat;
@@ -390,11 +576,10 @@ function channelCheck(ep){
     const offered = Math.max(sharedBest(ep) || 0, (ep.virtualMixFormat && ep.virtualMixFormat.channels) || 0) || null;
     const offeredTxt = offered ? layoutName(null, offered) : "unknown";
     const fs = focusSession(ep), fm = sessionMeter(fs), fname = fs ? (fs.process || "the app") : null;
-    const vendor = SPATIAL_APPS().join(", ");
     r.offered = offered;
     if (fm) r.groups.push({label:`${fname}: what it sends (session meter, ${fm.n} ch)`, meters: fm.meters, key: "s:" + fs.key});
     if (r.meters.length) r.groups.push({label:`${ep.name || "Device"} output after spatial processing (${r.meters.length} ch)`, meters: r.meters, key: "ep:" + ep.id});
-    const lead = `Spatial sound is <b>on</b> for this device${sp.bed ? ` (native bed <b>${sp.bed}</b>` + (sp.objects != null ? `, ${sp.objects} dynamic objects)` : ")") : ""}${vendor ? `. Installed spatial audio apps: ${esc(vendor)}` : ""}. The headphone output is always 2-channel binaural, which is expected and isn't a downmix. What matters is how many channels reach the spatial renderer before that.`;
+    const lead = `Spatial sound is <b>on</b> for this device${sp.name ? `: <b>${esc(sp.name)}</b>` : ""}${sp.bed ? ` (channel bed <b>${sp.bed}</b>` + (sp.objects != null ? `, ${sp.objects} dynamic objects)` : ")") : ""}. The headphone output is always 2-channel binaural, which is expected and isn't a downmix. What matters is how many channels reach the spatial renderer before that.`;
     r.text.push(lead);
     if (!fs){
       r.status = "idle"; r.title = "Spatial sound on: nothing playing to check";
@@ -422,7 +607,7 @@ function channelCheck(ep){
     r.status = "warn"; r.title = "Windows only offers stereo to apps on this device";
     r.text.push(`Even with spatial sound on, an ordinary shared-mode stream on this device is limited to <b>${offeredTxt}</b> (5.1: ${probeTxt(ep.sharedProbe && ep.sharedProbe["5.1"])}; 7.1: ${probeTxt(ep.sharedProbe && ep.sharedProbe["7.1"])}${ep.virtualMixFormat ? `; virtual client mix: ${ep.virtualMixFormat.channels} ch` : ""}). Apps that use plain WASAPI therefore downmix to stereo before the spatial renderer. Only apps that use the spatial audio API directly (games, Media Foundation players) get positional sound.`);
     if (ep.sysFxDisabled) r.fixes.push("Sound settings &rarr; this device &rarr; <b>Audio enhancements</b> is Off. Set it to <b>Device Default Effects</b>, because spatial renderers run as enhancements.");
-    r.fixes.push("Open Sound settings &rarr; this device &rarr; Spatial audio, switch it Off, then back to Dolby Atmos for Headphones, and restart the player. Also check the Dolby Access app shows the headphones as set up.");
+    r.fixes.push(`Open Sound settings &rarr; this device &rarr; Spatial audio, switch it Off, then back to ${sp.name ? esc(sp.name) : "your spatial format"}, and restart the player.${sp.vendor === "dolby" ? " Also check the Dolby Access app shows the headphones as set up." : sp.vendor === "dts" ? " Also check the DTS Sound Unbound app shows the headphones as set up." : ""}`);
     r.fixes.push("Compare with the Windows <b>Media Player</b> or <b>Movies &amp; TV</b> app. They use Media Foundation, which feeds spatial sound directly, so they help separate an app problem from a Windows one.");
     appTips(r, fname, ep); return r;
   }
@@ -437,15 +622,17 @@ function channelCheck(ep){
     const vendor = SPATIAL_APPS().join(", ");
     r.status = fs ? "warn" : "idle";
     r.title = sp.idle ? "Spatial sound isn't engaged: surround is folded to stereo" : "Headphones are stereo: surround is folded to stereo";
-    if (sp.idle) r.text.push(`Windows reports <b>0 dynamic objects</b> for this device and only accepts <b>${layoutName(null, sharedBest(ep) || 2)}</b> streams from apps (5.1: ${probeTxt(ep.sharedProbe && ep.sharedProbe["5.1"])}). That's what a device with spatial sound <b>off</b> looks like. If Settings shows Dolby Atmos or Windows Sonic selected for it, that renderer isn't active on this endpoint.`);
+    if (sp.idle) r.text.push(`Windows reports <b>0 dynamic objects</b> for this device and only accepts <b>${layoutName(null, sharedBest(ep) || 2)}</b> streams from apps (5.1: ${probeTxt(ep.sharedProbe && ep.sharedProbe["5.1"])}). That's what a device with spatial sound <b>off</b> looks like.${sp.name ? ` Settings has <b>${esc(sp.name)}</b> selected for it, but that renderer isn't running on this device.` : " If Settings shows a spatial format selected for it, that renderer isn't running on this device."}`);
     if (sp.idle && ep.sysFxDisabled) r.text.push("<b>Audio enhancements are Off</b> for this device. Spatial renderers run as audio enhancements, so this switches Windows Sonic / Dolby Atmos off even though Settings still shows one selected.");
     else if (sp.known) r.text.push("Spatial sound is off for this device, so there is no virtualizer between the apps and your headphones.");
     else r.text.push("Spatial sound state couldn't be read for this device.");
     if (fm) r.text.push(`${esc(fname)}'s session meter shows <b>${fm.n}</b> channel${fm.n === 1 ? "" : "s"}: it downmixes any 5.1/7.1 track to stereo itself before Windows sees it. That's expected while Windows only offers stereo.`);
     else r.text.push(AGAIN("while your video plays"));
     if (ep.sysFxDisabled) r.fixes.push(`Sound settings &rarr; <b>${esc(ep.name || "this device")}</b> &rarr; <b>Audio enhancements</b>: set it to <b>Device Default Effects</b>. That turns the spatial renderer back on. Verified on hardware.`);
-    r.fixes.push(`Sound settings &rarr; <b>${esc(ep.name || "this device")}</b> &rarr; Spatial sound: switch it Off and back on, then restart the player. A working renderer shows a non-zero <i>Max dynamic objects</i> in the drawer and lets Windows accept 5.1/7.1.${vendor ? ` For Dolby, also open Dolby Access and check the headphones are set up (installed: ${esc(vendor)}).` : ""}`);
-    r.fixes.push("Try <b>Windows Sonic for Headphones</b> on the same device to see whether the problem is specific to one renderer.");
+    r.fixes.push(`Sound settings &rarr; <b>${esc(ep.name || "this device")}</b> &rarr; Spatial sound: switch it Off and back on, then restart the player. A working renderer shows a non-zero <i>Max dynamic objects</i> in the drawer and lets Windows accept 5.1/7.1.${sp.vendor === "dolby" ? " Also open Dolby Access and check the headphones are set up." : ""}`);
+    r.fixes.push(sp.vendor === "microsoft"
+      ? `Try another format on the same device${vendor ? ` (installed: ${esc(vendor)})` : ""} to see whether the problem is specific to Windows Sonic.`
+      : "Try <b>Windows Sonic for Headphones</b> on the same device to see whether the problem is specific to one renderer.");
     if (/^BTH/i.test(ksToInstance(ep.ksPath) || "") || /bluetooth/i.test(ep.adapter || "")) r.fixes.push("This is Bluetooth audio. Some spatial renderers don't attach to Bluetooth endpoints; a wired or USB headset is a useful comparison.");
     if (fname) appTips(r, fname, ep);
     return r;
@@ -506,6 +693,240 @@ const when = s => { if (!s) return "—"; const d = new Date(s); return isNaN(d)
 /* ---------------- node helpers ---------------- */
 function N(o){ nodeIndex[o.id] = o; return o; }
 function rows(...r){ return r.filter(x => x && x[1] !== undefined); }
+
+/* Effects block: the APOs registered on the selected endpoint, Equalizer APO, audio software, and
+   system settings that change the sound (Mono audio, Listen to this device). */
+function effectsNode(flow, sel){
+  const render = flow === "render";
+  const fx = fxFor(sel), off = !!(sel && sel.sysFxDisabled === true), q = fx.eqApo, cfg = fx.eqCfg;
+  const mono = render && S.MonoAudio == 1;
+  const spOn = render && spatialInfo(sel).on, rs = routedSessions(sel), names = l => l.map(sessName).join(", ");
+  let status = "na", statusText = "Unknown";
+  if (sel && fx.known){
+    if (off){ status = fx.eqHere ? "warn" : "idle"; statusText = "Bypassed"; }
+    else if (fx.eqSpatial){ status = rs.spatial.length ? "warn" : "ok"; statusText = rs.spatial.length ? "Skipped by surround" : "Stereo apps only"; }
+    else if (fx.items.length){ status = "ok"; statusText = fx.vendors.length === 1 ? fx.vendors[0] : `${fx.vendors.length} sources`; }
+    else { status = "idle"; statusText = "None"; }
+  }
+  const listen = listenSources();
+  const listenHere = render ? listen.filter(l => l.targetId === sel?.id || (!l.targetId && sel?.isDefault)) : listen.filter(l => l.name === sel?.name);
+  const effectRows = SLOT_ORDER.flatMap(slot => {
+    const its = fx.items.filter(i => i.slot === slot);
+    return its.length ? [["sub", SLOT_TXT[slot]], ...its.map(i => [i.vendor, `${i.name} · ${SET_TXT[i.set] || i.set}${i.registered ? "" : " · not registered (no DLL found)"}`,
+      i.vendor === "Equalizer APO" && fx.eqSpatial ? "warn" : !i.registered ? "warn" : null])] : [];
+  });
+  const sw = A(FXD().software);
+  const node = N({
+    id:`${flow}-effects`, step:"Effects", title:"Audio effects", sub:"APOs in the audio engine",
+    status, statusText,
+    facts: sel ? rows(["Before mix", off ? "bypassed" : fxNames(fx.pre)], ["After mix", off ? "bypassed" : fxNames(fx.post)],
+      fx.eqHere ? ["Equalizer APO", off ? "bypassed" : fx.eqSpatial ? "stereo apps only" : "installed"] : null,
+      spOn && !off && rs.mix.length ? ["Through effects", names(rs.mix)] : null,
+      spOn && !off && rs.spatial.length ? ["Skip effects", names(rs.spatial)] : null,
+      mono ? ["Mono audio", "On"] : null, listenHere.length ? ["Listening to", listenHere.map(l => l.name).join(", ")] : null) : [],
+    about:"Audio processing objects (APOs) are effects that run inside the audio engine (audiodg.exe). Drivers install them (Realtek, Dolby, DTS, Nahimic, Waves), Windows has its own enhancements (loudness equalization, bass boost, virtual surround, room correction), and tools such as Equalizer APO add themselves. Stream effects (SFX) work on each app's stream before the mix; mode (MFX) and endpoint (EFX) effects work on the mixed signal. Turning Audio enhancements off bypasses them all, and so do apps that use exclusive mode or ask for raw audio. The list comes from the registry: it shows what is registered for the device, which is not proof that each effect loaded.",
+    links:[["Sound settings","ms-settings:sound"],["Accessibility audio","ms-settings:easeofaccess-audio"]],
+    sections: !sel ? [{title:"Effects", rows:[["Endpoint","none selected"]]}] : [
+      {title:`Effects on ${sel.name || "this device"}`, rows: rows(
+        ["Audio enhancements", sel.sysFxDisabled == null ? "—" : off ? "Off: Windows skips every effect below" : "On", off ? "warn" : null],
+        ...(!fx.known ? [["Effects", "Not collected (Refresh all to read them)"]] : effectRows.length ? effectRows : [["Effects", "None registered for this device"]]),
+        ...fx.both.map(sl => ["Two lists", `${SLOT_TXT[sl]} has both a single entry and a composite list. In a test, an Equalizer APO single entry ran alongside a driver's composite list.`]))},
+      ...(spOn ? [{title:"Which apps go through the effects", rows: rows(
+        ["Rule", "Spatial sound is on. Streams with more than 2 channels go straight to the spatial renderer and skip the device's effects; 2-channel streams go through them first. Measured with Equalizer APO; whether the driver's own effects are skipped the same way wasn't measured."],
+        ...[...rs.mix, ...rs.spatial].map(s => [sessName(s), `${s.meterChannels} ch: ${ROUTE_TXT[streamRoute(sel, s)]}`, streamRoute(sel, s) === "spatial" && fx.eqHere ? "warn" : null]),
+        !rs.mix.length && !rs.spatial.length ? ["Apps", "none playing right now"] : null)}] : []),
+      ...(fx.items.length ? [{title:"Effect files", rows: fx.items.flatMap(i => [["sub", `${i.vendor}: ${i.name} (${i.slot})`], ["DLL", i.dll || "not found"], ["Publisher", i.company || "—"], ["Version", i.version || "—"], ["CLSID", i.clsid]])}] : []),
+      ...(Object.keys(fx.modes).length || fx.offload.length ? [{title:"Processing modes and offload", rows: rows(
+        ...Object.entries(fx.modes).map(([slot, ids]) => [`${slot} modes`, A(ids).map(id => MODE_NAME[id] || id).join(", ")]),
+        fx.raw ? ["Raw mode", "Supported: apps that ask for raw audio skip the effects above"] : null,
+        ...fx.offload.map(s => [`Offload ${s.slot} (${SET_TXT[s.set] || s.set})`, A(s.clsids).map(c => apoInfo(c).vendor).join(", ")]))}] : []),
+      ...(q ? [{title:"Equalizer APO", rows: rows(
+        ["Version", q.version || "—"],
+        ["Installed on this device", yes(fx.eqHere), fx.eqHere && fx.eqSpatial ? "warn" : null],
+        ["Installed on", A(q.devices).map(g => { const e = epByGuid(g); return e ? e.name : g; }).join(", ") || "no device"],
+        fx.eqHere && fx.eqSpatial ? ["Stereo apps only", "Spatial sound is on, so only 2-channel streams go through Equalizer APO. Surround streams go straight to the spatial renderer (measured with Dolby Atmos for Headphones).", rs.spatial.length ? "warn" : null] : null,
+        !fx.eqHere ? ["To add it", "Run Equalizer APO's Configurator (Device Selector) and tick this device"] : null,
+        cfg ? ["Config applies to", cfg.applies === "all" ? "All devices it is installed on" : cfg.applies === "yes" ? "This device (by Device: line)" : "Other devices by ID; it may still match this one by name"] : null,
+        cfg ? ["Channel copies", cfg.copy.length ? cfg.copy.map(l => l.args).join("; ") : "none", cfg.copy.length ? "warn" : null] : null,
+        cfg && cfg.vst.length ? ["VST plugins", cfg.vst.map(l => l.args.split(/\s+/).slice(0, 2).join(" ")).join("; ")] : null,
+        cfg && cfg.conditional ? ["Conditions", "The config has If:/Else: sections, so which commands run depends on their conditions"] : null,
+        ["Config folder", q.configPath || "—"],
+        q.configError ? ["Config error", q.configError, "warn"] : null,
+        ...(cfg && cfg.lines.length ? [["sub", `Config commands (${cfg.lines.length})`], ...cfg.lines.slice(0, 60).map(l => [l.cmd, l.args + (l.file && l.file.toLowerCase() !== "config.txt" ? `  (${l.file})` : "")])] : []))}] : []),
+      {title:"Audio software found", rows: sw.length ? sw.map(s => [s.product, `${s.running ? "Running" : "Installed, not running"} · ${({apo:"adds effects through its driver", router:"mixes or re-routes audio between devices", virtual:"provides a virtual device", eq:"settings app for Equalizer APO"})[s.kind] || s.kind} · ${A(s.items).join(", ")}`]) : [["Known audio software", "none found"]]},
+      {title:"Other settings that change the sound", rows: rows(
+        render ? ["Mono audio", mono ? "On: all channels are mixed into one" : "Off", mono ? "warn" : null] : null,
+        ...(listen.length ? listen.map(l => ["Listen to this device", `${l.name} plays through ${l.target}`, "warn"]) : [["Listen to this device", "Off for every recording device"]]),
+        ["Communications ducking", DUCK[S.UserDuckingPreference] ?? (S.UserDuckingPreference == null ? "Reduce other sounds by 80% (default)" : S.UserDuckingPreference)],
+        ["Exclusive mode", sel.exclusiveAllowed === false ? "Blocked on this device" : "Allowed: an app in exclusive mode bypasses all effects"])}
+    ]
+  });
+  const eqCopies = fx.eqHere && !off && cfg && cfg.copy.length;
+  node.ch = mono ? {v:"Mono", s:"warn", label:"Mono audio setting"}
+    : eqCopies ? {v:"remap", s:"warn", label:"Equalizer APO copies channels"}
+    : {v: off ? "off" : String(fx.items.length), s:"na", label: off ? "enhancements off" : "effects registered"};
+  return node;
+}
+
+/* ================= PATH TREE =================
+   One branch per playing app (and per "Listen to this device" source), joining at each playback device's mixer or
+   spatial renderer, then endpoint, driver and hardware. Columns: 0 app, 1 stream, 2 effects, 3 mixer, 4 endpoint,
+   5 driver, 6 hardware. Each node opens the matching block's details for that device. */
+const TREE_COLS = ["App", "Stream", "Effects", "Mixer", "Device", "Driver", "Hardware"];
+function pathTree(){
+  // Active devices; with "show inactive endpoints" also unplugged and disabled ones, so their details stay reachable.
+  const eps = A(DATA.endpoints).filter(e => e.flow === "render" && (e.state === "Active" || state.showAll.render));
+  const listen = listenSources();
+  const groups = eps.map(ep => ({ep, apps: A(ep.sessions).filter(s => s.state === "Active"),
+      lis: listen.filter(l => l.targetId === ep.id || (!l.targetId && ep.isDefault))}));
+  const nodes = [], edges = [];
+  let row = 0;
+  const add = n => { nodes.push(n); return n.tid; };
+  groups.forEach((g, gi) => {
+    const ep = g.ep, fx = fxFor(ep), si = spatialInfo(ep), off = ep.sysFxDisabled === true, hw = hwForEndpoint(ep), vi = virtualInfo(ep);
+    const P = `g${gi}`, r0 = row, n = Math.max(1, g.apps.length + g.lis.length);
+    let anyLive = false;
+    const mixer = `${P}-mix`;
+    g.apps.forEach((s, i) => {
+      const m = sessionMeter(s), rt = streamRoute(ep, s), live = !!(m && m.playing); anyLive = anyLive || live;
+      const r = r0 + i, id = `${P}-s${i}`;
+      add({tid:`${id}-app`, col:0, row:r, sel:ep.id, selName:ep.name, open:"render-apps", status: s.muted ? "warn" : live ? "ok" : "idle",
+        title: s.system ? "System sounds" : sessName(s), sub: [s.volume != null ? "volume " + pct(s.volume) : "", s.muted ? "muted" : ""].filter(Boolean).join(" · ")});
+      add({tid:`${id}-str`, col:1, row:r, sel:ep.id, selName:ep.name, open:"render-api", status: m ? (live ? "ok" : "idle") : "na",
+        title: s.meterChannels ? `${layoutName(null, s.meterChannels)} · ${s.meterChannels} ch` : "Format unknown",
+        sub: !m ? "no meter yet" : !m.playing ? "silent" : m.n > 2 ? (m.surr >= AUDIBLE ? "surround carries sound" : "only front L/R carry sound") : "stereo",
+        meters: m && m.n <= 8 ? m.meters : null, mk: s.key ? "s:" + s.key : null});
+      const skip = rt === "spatial";
+      add({tid:`${id}-fx`, col:2, row:r, sel:ep.id, selName:ep.name, open:"render-effects", dashed: skip || off, why: skip && fx.eqHere && !off ? `${sessName(s)} skips Equalizer APO` : null,
+        status: off ? "idle" : skip ? (fx.eqHere ? "warn" : "idle") : fx.items.length ? "ok" : "idle",
+        title: off ? "Effects off" : skip ? "Skips effects" : fx.items.length ? "Effects" : "No effects",
+        sub: off ? "Audio enhancements off" : skip ? "surround goes straight to the spatial renderer" : fx.items.length ? fx.vendors.join(", ") : "none registered"});
+      edges.push([`${id}-app`, `${id}-str`, live ? "live" : ""], [`${id}-str`, `${id}-fx`, live ? (skip ? "live bypass" : "live") : (skip ? "bypass" : "")], [`${id}-fx`, mixer, live ? (skip ? "live bypass" : "live") : (skip ? "bypass" : "")]);
+    });
+    g.lis.forEach((l, i) => {
+      const r = r0 + g.apps.length + i, id = `${P}-l${i}`;
+      add({tid:`${id}-app`, col:0, row:r, sel:ep.id, selName:ep.name, open:"render-effects", status:"warn", title: l.name, sub:"recording device"});
+      add({tid:`${id}-str`, col:1, row:r, sel:ep.id, selName:ep.name, open:"render-effects", status:"warn", title:"Listen to this device", sub:"plays the input on this output"});
+      edges.push([`${id}-app`, `${id}-str`, ""], [`${id}-str`, mixer, ""]);
+    });
+    if (!g.apps.length && !g.lis.length){
+      add({tid:`${P}-none`, col:0, row:r0, sel:ep.id, selName:ep.name, open:"render-apps", status:"idle", title:"Nothing playing", sub:"no active app on this device"});
+      edges.push([`${P}-none`, mixer, ""]);
+    }
+    const lk = anyLive ? "live" : "";
+    // What the old stage chain showed per device: what Windows accepts, speaker setup, hardware maximum, warnings.
+    const active = ep.state === "Active", cc = active ? channelCheck(ep) : null;
+    const downByWin = !!(cc && !si.on && cc.devCh != null && cc.devCh <= 2 && cc.hwMax >= 6 && !isPhonesEp(ep));
+    const L = c => c === 8 ? "7.1" : c === 6 ? "5.1" : c ? layoutName(null, c) : "?";
+    const engOk = svcStatus(svc("Audiosrv")) === "ok";
+    add({tid:mixer, col:3, row:r0, span:n, sel:ep.id, selName:ep.name, open:"render-engine", status: !engOk ? "err" : active ? "ok" : "na",
+      title: si.on ? (si.name || "Spatial renderer") : "Audio engine mix",
+      sub: !engOk ? "Windows Audio service not running" : si.on ? `${si.bed || "spatial"} · ${si.objects} objects` : (ep.mixFormat ? `${ep.mixFormat.channels} ch · ${(ep.mixFormat.rate/1000)} kHz` : "—"),
+      ch: !cc ? null : si.on ? {v: cc.offered ? L(cc.offered) : "?", s: cc.offered > 2 ? "ok" : "warn", label:"Windows accepts from apps"}
+        : {v: L(ep.mixFormat ? ep.mixFormat.channels : cc.devCh), s: downByWin ? "warn" : "na", label: downByWin ? "apps must downmix to this" : "apps are mixed to"}});
+    const epWarn = !active ? null : ep.muted ? "muted" : ep.volume === 0 ? "volume 0" : downByWin ? `set to ${cc.layout}, hardware takes ${L(cc.hwMax)}` : null;
+    add({tid:`${P}-ep`, col:4, row:r0, span:n, sel:ep.id, selName:ep.name, open:"render-endpoint", status: !active ? "na" : epWarn ? "warn" : "ok",
+      title: ep.name || "(unnamed)", sub: [ep.deviceFormat ? fmtStr(ep.deviceFormat) : "", ep.volume != null ? "volume " + pct(ep.volume) : "", ep.isDefault ? "default" : "", epWarn, !active ? ep.state : ""].filter(Boolean).join(" · "),
+      tag: ep.id === state.sel.render ? "selected" : null, why: epWarn,
+      ch: cc ? (si.on ? {v:"2.0", s:"ok", label:"binaural (expected)"} : {v: cc.layout || "?", s: downByWin ? "warn" : "na", label: downByWin ? "speaker setup lower than hardware" : "speaker setup"}) : null});
+    add({tid:`${P}-drv`, col:5, row:r0, span:n, sel:ep.id, selName:ep.name, open:"render-driver", status: hw ? pnpStatus(hw) : "na",
+      title: hw ? (hw.Service || "Driver") : "Driver", sub: hw ? [hw.DriverProvider, hw.DriverVersion].filter(Boolean).join(" · ") : "not matched",
+      ch: cc && cc.devCh ? {v: cc.devCh + " ch", s:"na", label:"to hardware"} : null});
+    add({tid:`${P}-hw`, col:6, row:r0, span:n, sel:ep.id, selName:ep.name, open:"render-device", status: vi ? "warn" : hw ? pnpStatus(hw) : "na",
+      title: vi ? vi.name : hw ? hw.Name : "Unknown", sub: vi ? "virtual device: goes to a program" : hw ? busOf(hw.DeviceID) : "—",
+      ch: cc && cc.hwMax ? {v: L(cc.hwMax), s: cc.hwMax >= 6 ? "ok" : "idle", label:"max accepted"} : null});
+    edges.push([mixer, `${P}-ep`, lk], [`${P}-ep`, `${P}-drv`, lk], [`${P}-drv`, `${P}-hw`, lk]);
+    row += n;
+  });
+  return makeTree("render", TREE_COLS, nodes, edges);
+}
+/* A tree is {lane, cols, nodes, edges, sig}. A node may carry sel (the id that state.sel[lane] takes when it's
+   clicked) and selName (that device's name, for Needs attention). Edges are [from tid, to tid, kind]. */
+function makeTree(lane, cols, nodes, edges){
+  const sig = JSON.stringify([nodes.map(x => [x.tid, x.status, x.title, x.sub, x.tag, x.row, x.span, x.mk, x.meters ? x.meters.length : 0, x.ch && x.ch.v + x.ch.s + x.ch.label]), edges]);
+  return {lane, cols, nodes, edges, sig};
+}
+function treeHTML(t){
+  if (!t.nodes.length) return "";
+  const cell = n => `<div class="tn ${n.status}${n.dashed ? " dashed" : ""}" data-tnode data-tid="${n.tid}" data-lane="${t.lane}" data-sel="${esc(n.sel || "")}" data-open="${n.open}" tabindex="0" role="button"
+      style="grid-column:${n.col + 1};grid-row:${n.row + 2}${n.span > 1 ? " / span " + n.span : ""}">
+      <div class="tn-t">${esc(n.title)}${n.tag ? ` <span class="tag">${esc(n.tag)}</span>` : ""}</div><div class="tn-s">${esc(n.sub || "")}</div>
+      ${n.meters ? `<div class="meters">${meterRows(n.meters, n.mk)}</div>` : ""}
+      ${n.ch ? `<div class="tn-c"><span class="ch ${n.ch.s}">${esc(n.ch.v)}</span>${esc(n.ch.label)}</div>` : ""}</div>`;
+  const k = t.cols.length;
+  return `<div class="ptree"><div class="pt-grid" style="grid-template-columns:repeat(${k},minmax(140px,1fr));min-width:${k * 172}px" data-edges='${esc(JSON.stringify(t.edges))}'><svg class="pt-svg" aria-hidden="true"></svg>
+    ${t.cols.map((c, i) => `<div class="pt-h" style="grid-column:${i + 1};grid-row:1">${c}</div>`).join("")}
+    ${t.nodes.map(cell).join("")}</div></div>`;
+}
+function drawTrees(){
+  document.querySelectorAll(".pt-grid").forEach(g => {
+    const svg = g.querySelector(".pt-svg"), edges = JSON.parse(g.dataset.edges || "[]");
+    svg.setAttribute("width", g.scrollWidth); svg.setAttribute("height", g.scrollHeight);
+    const at = tid => g.querySelector(`[data-tid="${tid}"]`);
+    svg.innerHTML = edges.map(([a, b, k]) => { const ea = at(a), eb = at(b); if (!ea || !eb) return "";
+      const x1 = ea.offsetLeft + ea.offsetWidth, y1 = ea.offsetTop + ea.offsetHeight / 2, x2 = eb.offsetLeft, y2 = eb.offsetTop + eb.offsetHeight / 2, mx = (x1 + x2) / 2;
+      return `<path class="${k}" d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}"/>`; }).join("");
+  });
+}
+window.addEventListener("resize", drawTrees);
+
+/* Recording tree: each recording device's hardware, driver, endpoint, effects and engine, fanning out through the
+   microphone privacy gate to every app recording from it. Mirrors the playback tree, flowing the other way. */
+const CAPTURE_COLS = ["Hardware", "Driver", "Device", "Effects", "Engine", "Privacy", "App"];
+// Session process names ("Teams") and privacy log entries ("MSTeams", "C:\...\obs64.exe") name apps differently.
+const sameApp = (proc, app) => { const n = String(proc || "").toLowerCase(), s = shortApp(app).toLowerCase().replace(/\.exe$/, "");
+  return !!n && !!s && (s === n || s.includes(n) || n.includes(s)); };
+function micPerm(mic, name){ return A(mic.Apps).find(a => sameApp(name, a.App)) || null; }
+function captureTree(){
+  const mic = (DATA.privacy || {}).microphone || {};
+  const blocked = mic.System === "Deny" || mic.User === "Deny" || mic.Policy == 2;
+  const eps = A(DATA.endpoints).filter(e => e.flow === "capture" && (e.state === "Active" || state.showAll.capture));
+  const engOk = svcStatus(svc("Audiosrv")) === "ok";
+  // Apps the privacy log shows using the microphone with no audio session: their device isn't known, so they
+  // go under the default recording device.
+  const sessNames = eps.flatMap(e => A(e.sessions).map(sessName));
+  const orphans = A(mic.Apps).filter(a => a.InUse && !sessNames.some(n => sameApp(n, a.App)));
+  const nodes = [], edges = [], add = n => { nodes.push(n); return n.tid; };
+  let row = 0;
+  eps.forEach((ep, gi) => {
+    const P = `c${gi}`, active = ep.state === "Active", hw = hwForEndpoint(ep), vi = virtualInfo(ep), fx = fxFor(ep), off = ep.sysFxDisabled === true;
+    const apps = A(ep.sessions).filter(s => s.state === "Active" && !s.system).map(s => ({s}))
+      .concat(ep.isDefault ? orphans.map(a => ({a})) : []);
+    const r0 = row, n = Math.max(1, apps.length), S = {sel:ep.id, selName:ep.name};
+    const lk = apps.some(x => x.s ? (sessionMeter(x.s) || {}).playing : true) && !ep.muted ? "live" : "";
+    add({...S, tid:`${P}-hw`, col:0, row:r0, span:n, open:"capture-device", status: vi ? "warn" : hw ? pnpStatus(hw) : "na",
+      title: vi ? vi.name : hw ? hw.Name : "Unknown", sub: vi ? "virtual device: comes from a program" : hw ? busOf(hw.DeviceID) : "—"});
+    add({...S, tid:`${P}-drv`, col:1, row:r0, span:n, open:"capture-driver", status: hw ? pnpStatus(hw) : "na",
+      title: hw ? (hw.Service || "Driver") : "Driver", sub: hw ? [hw.DriverProvider, hw.DriverVersion].filter(Boolean).join(" · ") : "not matched"});
+    const epWarn = !active ? null : ep.muted ? "muted" : ep.volume === 0 ? "volume 0" : null;
+    add({...S, tid:`${P}-ep`, col:2, row:r0, span:n, open:"capture-endpoint", status: !active ? "na" : epWarn ? "warn" : "ok", why: epWarn,
+      title: ep.name || "(unnamed)", tag: ep.id === state.sel.capture ? "selected" : null,
+      sub: [ep.deviceFormat ? fmtStr(ep.deviceFormat) : "", ep.volume != null ? "level " + pct(ep.volume) : "", ep.isDefault ? "default" : "", ep.isDefaultComm && !ep.isDefault ? "comms default" : "", epWarn, !active ? ep.state : ""].filter(Boolean).join(" · ")});
+    add({...S, tid:`${P}-fx`, col:3, row:r0, span:n, open:"capture-effects", dashed: off, status: off ? "idle" : fx.items.length ? "ok" : "idle",
+      title: off ? "Effects off" : fx.items.length ? "Effects" : "No effects", sub: off ? "Audio enhancements off" : fx.items.length ? fx.vendors.join(", ") : "none registered"});
+    add({...S, tid:`${P}-eng`, col:4, row:r0, span:n, open:"capture-engine", status: !engOk ? "err" : active ? "ok" : "na",
+      title:"Audio engine", sub: !engOk ? "Windows Audio service not running" : ep.mixFormat ? `${ep.mixFormat.channels} ch · ${ep.mixFormat.rate / 1000} kHz` : "—"});
+    edges.push([`${P}-hw`, `${P}-drv`, lk], [`${P}-drv`, `${P}-ep`, lk], [`${P}-ep`, `${P}-fx`, lk], [`${P}-fx`, `${P}-eng`, lk]);
+    apps.forEach((x, i) => {
+      const r = r0 + i, id = `${P}-a${i}`, name = x.s ? sessName(x.s) : shortApp(x.a.App), perm = x.a || micPerm(mic, name);
+      const denied = blocked || (perm && perm.Value === "Deny") || (!perm ? false : !perm.Packaged && mic.NonPackaged === "Deny");
+      const m = x.s ? sessionMeter(x.s) : null, live = x.s ? !!(m && m.playing) : true;
+      add({...S, tid:`${id}-pv`, col:5, row:r, open:"capture-privacy", status: denied ? "err" : "ok", why: denied ? `${name} is blocked from the microphone` : null,
+        title: denied ? "Blocked" : "Allowed", sub: perm ? (perm.Packaged ? "Store app" : "desktop app") + (perm.InUse ? " · in use" : "") : "microphone access"});
+      add({...S, tid:`${id}-app`, col:6, row:r, open:"capture-apps", status: x.s && x.s.muted ? "warn" : live ? "ok" : "idle",
+        title: name, sub: x.s ? [x.s.volume != null ? "volume " + pct(x.s.volume) : "", x.s.muted ? "muted" : "", !m ? "" : m.playing ? "receiving sound" : "silent"].filter(Boolean).join(" · ") : "in use (privacy log; device not known)",
+        meters: m && m.n <= 8 ? m.meters : null, mk: x.s && x.s.key ? "s:" + x.s.key : null});
+      const k = live && !denied && !ep.muted ? "live" : "";
+      edges.push([`${P}-eng`, `${id}-pv`, k], [`${id}-pv`, `${id}-app`, k]);
+    });
+    if (!apps.length){
+      add({...S, tid:`${P}-none`, col:6, row:r0, open:"capture-apps", status:"idle", title:"Nothing recording", sub:"no app is using this device"});
+      edges.push([`${P}-eng`, `${P}-none`, ""]);
+    }
+    row += n;
+  });
+  return makeTree("capture", CAPTURE_COLS, nodes, edges);
+}
 
 /* ================= AUDIO LANES ================= */
 function audioLane(flow){
@@ -590,6 +1011,7 @@ function audioLane(flow){
         ["Audio enhancements (APOs)", sel.sysFxDisabled == null ? "—" : sel.sysFxDisabled ? "Disabled" : "Enabled"]) : [["Endpoint","none selected"]]},
       ...(render && sel ? [{title:"Spatial sound & what apps may send", rows: (() => { const si = spatialInfo(sel); return rows(
         ["Spatial sound", !si.known ? "Couldn't query" : si.on ? "On" : si.idle ? "Not engaged (0 dynamic objects)" : "Off", si.on ? "ok" : null],
+        ["Format selected in Settings", si.picked == null ? "Couldn't read" : si.name || "None (off)", si.idle && si.name ? "warn" : null],
         ["Spatial availability result", sel.spatial ? sel.spatial.availableHr : "-"],
         ["Native static bed", si.bed || "-"], ["Max dynamic objects", si.objects != null ? si.objects : "-"],
         ["Spatial audio apps installed", SPATIAL_APPS().join(", ") || "none detected"],
@@ -629,13 +1051,25 @@ function audioLane(flow){
     sections:[hw ? {title:"Device", rows: rows(["Name", hw.Name], ["Manufacturer", hw.Manufacturer], ["Bus", busOf(hw.DeviceID)], ["Class", hw.PNPClass],
       ["Status", PROBLEM[hw.ErrorCode] || hw.Status, pnpStatus(hw) === "ok" ? "ok" : "err"], ["Instance ID", hw.DeviceID])} : null, mediaListSection()].filter(Boolean)
   });
+  const virt = virtualInfo(sel);
+  if (virt){
+    device.sub = "Virtual device (software)"; device.statusText = "Virtual";
+    device.facts = rows(["Device", virt.name], ["Goes to", "a program, not hardware"]);
+    device.sections.unshift({title:"Virtual device", rows: rows(["Name", virt.name],
+      ["Why it counts as virtual", [virt.byBus && "it isn't on a hardware bus (root or software enumerated)", virt.byName && "its name matches known virtual audio software"].filter(Boolean).join("; ")],
+      ["What it means", render ? "Apps play into a program (a mixer, effects app or streaming tool). That program decides what reaches your real speakers or headphones, and Windows can't see its output format." : "This input comes from a program, not a microphone."])});
+  }
+  const effects = effectsNode(flow, sel);
 
   /* apps */
   const appsStatus = activeSess.length ? "ok" : (render ? "idle" : (micInUse.length ? "ok" : "idle"));
   const apps = N({
     id:`${flow}-apps`, step:"Apps", title: render ? "Apps playing" : "Apps recording", sub:"audio sessions",
     status: appsStatus, statusText: activeSess.length ? `${activeSess.length} active` : (!render && micInUse.length ? "Mic in use" : "Quiet"),
-    list: sessions.filter(s => !s.system).slice(0,5).map(s => ({name: s.process || s.displayName || ("PID " + s.pid), meta: `${s.state}${s.volume != null ? " · " + pct(s.volume) : ""}${s.muted ? " · muted" : ""}`, status: s.state === "Active" ? "ok" : "idle"})),
+    list: (() => { const ss = sessions.filter(s => !s.system).sort((a,b) => (b.state === "Active") - (a.state === "Active"));
+      const shown = ss.slice(0,5).map(s => { const rt = s.state === "Active" ? streamRoute(sel, s) : null;
+        return {name: sessName(s), meta: `${s.state}${s.volume != null ? " · " + pct(s.volume) : ""}${s.muted ? " · muted" : ""}${rt ? ` · ${s.meterChannels} ch → ${rt === "spatial" ? "spatial, skips effects" : "effects"}` : ""}`, status: s.state === "Active" ? "ok" : "idle"}; });
+      return ss.length > 5 ? [...shown, {name:`+${ss.length - 5} more`, meta:"click for all sessions", status:"idle"}] : shown; })(),
     empty: "No sessions on this endpoint",
     about: render
       ? "Each app that opens the endpoint gets an audio session with its own volume (this is what the Volume mixer shows). Apps using older APIs (MME/waveOut, DirectSound, XAudio2, Media Foundation) all land here through WASAPI."
@@ -646,6 +1080,7 @@ function audioLane(flow){
         ["sub", (s.process || "PID " + s.pid) + (s.system ? " (system sounds)" : "")],
         ["State", s.state, s.state === "Active" ? "ok" : null], ["Process ID", s.pid], ["Session volume", pct(s.volume)], ["Muted", yes(s.muted), s.muted ? "warn" : null],
         ["Session meter channels", s.meterChannels != null ? s.meterChannels : "-"],
+        ...(streamRoute(sel, s) ? [["Route", ROUTE_TXT[streamRoute(sel, s)]]] : []),
         ["Channels carrying sound", (() => { const m = sessionMeter(s); return m ? (m.meters.filter(x => x.v >= SILENT).map(x => x.name).join(" ") || "none (silent)") : "-"; })()]]) : [["Sessions","none"]]},
       ...(!render ? [privacyAppsSection(mic, "Microphone use by app")] : [])
     ]
@@ -685,11 +1120,13 @@ function audioLane(flow){
       endpoint.ch = {v: "2.0", s: "ok", label: "binaural (expected)"};
       driver.ch = {v: "2 ch", s: "na", label: "to headphones"};
       device.ch = {v: "2.0", s: "ok", label: "headphones"};
-      engine.sub = "Audiosrv · audiodg.exe · spatial renderer";
+      engine.sub = `Audiosrv · audiodg.exe · ${cc.spatial.name || "spatial renderer"}`;
       engine.facts = engine.facts.concat([["Spatial", `On${cc.spatial.bed ? " (" + cc.spatial.bed + ")" : ""}`]]);
     }
-    return {key:"render", title:"Audio playback", flow:"App → WASAPI → Audio engine → Endpoint → Driver → Hardware", live: activeSess.length > 0, toggle:true,
-      nodes:[apps, api, engine, endpoint, driver, device], verdict: cc, verdictFor: sel ? (sel.name || "selected device") : null};
+    const tree = pathTree();
+    return {key:"render", title:"Audio playback", flow:"Each app → its effects → mixer or spatial renderer → device → driver → hardware · click a node for details", live: activeSess.length > 0 || tree.edges.some(e => /live/.test(e[2])), toggle:true,
+      tree, treeEmpty:"No playback devices are active.",
+      nodes:[apps, api, engine, effects, endpoint, driver, device], verdict: cc, verdictFor: sel ? (sel.name || "selected device") : null};
   }
 
   /* capture privacy gate */
@@ -703,8 +1140,9 @@ function audioLane(flow){
     links:[["Microphone privacy","ms-settings:privacy-microphone"]],
     sections:[consentSection(mic, "Microphone"), privacyAppsSection(mic, "Recent microphone use")]
   });
-  return {key:"capture", title:"Audio recording", flow:"Hardware → Driver → Endpoint → Audio engine → Privacy → App", live: activeSess.length > 0 || micInUse.length > 0, toggle:true,
-    nodes:[device, driver, endpoint, engine, privacy, apps]};
+  const tree = captureTree();
+  return {key:"capture", title:"Audio recording", flow:"Hardware → driver → device → effects → engine → privacy → each app · click a node for details", live: activeSess.length > 0 || micInUse.length > 0, toggle:true,
+    tree, treeEmpty:"No recording devices are active.", nodes:[device, driver, endpoint, effects, engine, privacy, apps]};
 }
 function mediaListSection(){
   const m = A(DATA.pnp).filter(p => p.PNPClass === "MEDIA");
@@ -727,11 +1165,22 @@ function privacyAppsSection(c, title){
 
 /* ================= CAMERA LANE ================= */
 function cameraLane(){
-  const cams = A(DATA.pnp).filter(p => p.PNPClass === "Camera" || (p.PNPClass === "Image" && /cam|video|ir/i.test((p.Name||"") + (p.Service||""))));
+  // Scanners and multifunction printers are also in the Image class, with the StillCam (still image) driver.
+  const cams = A(DATA.pnp).filter(p => p.PNPClass === "Camera" || (p.PNPClass === "Image" && !/^StillCam$/i.test(p.Service || "") && /cam|video|ir/i.test((p.Name||"") + (p.Service||""))));
   const sel = cams.find(c => c.DeviceID === state.sel.camera) || cams.find(c => pnpStatus(c) === "ok") || cams[0] || null;
   if (sel) state.sel.camera = sel.DeviceID;
   const cam = (DATA.privacy||{}).webcam || {};
-  const inUse = A(cam.Apps).filter(a => a.InUse);
+  // Who has which camera open: Media Foundation's sensor activity report (CameraCollector.cs), matched to a camera by
+  // its symbolic link. Without one (sample data, Windows before 1809) fall back to the privacy usage log, which
+  // doesn't say which camera and stopped being updated on Windows 11 build 26300.
+  const live = Array.isArray(DATA.cameraActivity);
+  const linkInst = l => String(l || "").replace(/^\\\\\?\\/, "").replace(/#\{[^}]*\}.*$/, "").replace(/#/g, "\\").toUpperCase();
+  const users = live
+    ? A(DATA.cameraActivity).flatMap(s => { const c = cams.find(x => (x.DeviceID || "").toUpperCase() === linkInst(s.symbolicLink));
+        return A(s.processes).filter(p => p.streaming).map(p => ({name: p.process || "PID " + p.pid, pid: p.pid, camId: c ? c.DeviceID : null, camName: s.name,
+          mode: p.mode, perm: A(cam.Apps).find(a => sameApp(p.process, a.App)) || null})); })
+    : A(cam.Apps).filter(a => a.InUse).map(a => ({name: shortApp(a.App), camId: null, perm: a}));
+  const inUse = users;
   const fs = svc("FrameServer"), fsm = svc("FrameServerMonitor"), cams_ = svc("camsvc");
   const blocked = cam.System === "Deny" || cam.User === "Deny" || cam.Policy == 2;
 
@@ -771,15 +1220,56 @@ function cameraLane(){
   });
   const mf = mediaFoundationNode("cam-mf", "Capture pipeline", "MediaCapture / MF source reader");
   const apps = N({
-    id:"cam-apps", step:"Apps", title:"Apps using camera", sub:"privacy usage log",
+    id:"cam-apps", step:"Apps", title:"Apps using camera", sub: live ? "sensor activity" : "privacy usage log",
     status: inUse.length ? "ok" : "idle", statusText: inUse.length ? `${inUse.length} in use` : "Not in use",
-    list: A(cam.Apps).slice(0,5).map(a => ({name: shortApp(a.App), meta: a.InUse ? "IN USE now" : "last " + when(a.LastUsed), status: a.InUse ? "ok" : (a.Value === "Deny" ? "warn" : "idle")})),
+    list: inUse.map(u => ({name: u.name, meta: `IN USE now${u.camName ? " · " + u.camName : ""}`, status:"ok"}))
+      .concat(A(cam.Apps).filter(a => !inUse.some(u => sameApp(u.name, a.App))).slice(0, Math.max(0, 5 - inUse.length)).map(a => ({name: shortApp(a.App), meta: a.LastUsed ? "last " + when(a.LastUsed) : "no recorded use", status: a.Value === "Deny" ? "warn" : "idle"}))),
     empty:"No recorded camera use",
-    about:"Windows records which apps have used the camera and when. An entry marked in use has an open camera stream right now.",
+    about:"Apps streaming from a camera right now come from Media Foundation's sensor activity report, which names the process and the camera. The privacy usage log lists apps that used the camera before; Windows 11 build 26300 no longer updates it.",
     links:[["Camera privacy","ms-settings:privacy-webcam"]],
-    sections:[privacyAppsSection(cam, "Camera use by app")]
+    sections:[{title:`Streaming now (${inUse.length})`, rows: inUse.length ? inUse.flatMap(u => [["sub", u.name], ["Camera", u.camName || "—"], ["Process ID", u.pid ?? "—"],
+        ["Access", u.mode === "controller" ? "Controls the camera (can change its settings)" : u.mode === "shared" ? "Shared (receives frames only)" : "—"]]) : [["Apps", live ? "none" : "not known without the app"]]},
+      privacyAppsSection(cam, "Camera use by app (privacy log)")]
   });
-  return {key:"camera", title:"Camera capture", flow:"Camera → Driver → Frame Server → Privacy → Media Foundation → App", live: inUse.length > 0,
+  /* Tree: one branch per camera (camera, driver, Frame Server, privacy, Media Foundation), fanning out to the apps
+     streaming from it. Apps whose camera isn't known (privacy log only, or a sensor that isn't a listed camera)
+     get a branch of their own. */
+  const nodes = [], edges = [], add = n => { nodes.push(n); return n.tid; };
+  const groups = cams.map(c => ({c, us: users.filter(u => u.camId === c.DeviceID)}));
+  const loose = users.filter(u => !u.camId || !cams.some(c => c.DeviceID === u.camId));
+  if (loose.length || !cams.length) groups.push({c:null, us: loose});
+  let row = 0;
+  groups.forEach(({c, us}, i) => {
+    const P = `k${i}`, n = Math.max(1, us.length), r0 = row, S = c ? {sel:c.DeviceID, selName:c.Name} : {};
+    const lk = us.length && !blocked ? "live" : "", st = c ? pnpStatus(c) : "na", bad = c && st !== "ok";
+    if (c){
+      add({...S, tid:`${P}-cam`, col:0, row:r0, span:n, open:"cam-device", status: st, why: bad ? (c.ErrorCode == 22 ? "disabled" : PROBLEM[c.ErrorCode] || c.Status) : null,
+        title: c.Name || "Camera", sub: busOf(c.DeviceID) + (bad && c.ErrorCode == 22 ? " · disabled" : ""), tag: c.DeviceID === state.sel.camera ? "selected" : null});
+      add({...S, tid:`${P}-drv`, col:1, row:r0, span:n, open:"cam-driver", status: st,
+        title: (c.Service || "Driver") + " · AVStream", sub: [c.DriverProvider, c.DriverVersion].filter(Boolean).join(" · ") || "—"});
+    } else {
+      add({tid:`${P}-cam`, col:0, row:r0, span:n, open:"cam-device", status: cams.length ? "idle" : "na",
+        title: cams.length ? (us[0] && us[0].camName) || "Camera not known" : "No camera found", sub: cams.length ? (live ? "not a listed camera" : "the privacy log doesn't say which") : "no camera devices"});
+      add({tid:`${P}-drv`, col:1, row:r0, span:n, open:"cam-driver", status:"na", title:"Driver", sub:"—"});
+    }
+    add({...S, tid:`${P}-fs`, col:2, row:r0, span:n, open:"cam-frameserver", status: us.length && fsStat === "idle" ? "warn" : frame.status, title:"Frame Server", sub: us.length ? "sharing frames" : frame.statusText});
+    add({...S, tid:`${P}-pv`, col:3, row:r0, span:n, open:"cam-privacy", status: privacy.status, title: privacy.statusText, sub:"camera access"});
+    add({...S, tid:`${P}-mf`, col:4, row:r0, span:n, open:"cam-mf", status: mf.status, title:"Media Foundation", sub:"MediaCapture / source reader"});
+    edges.push([`${P}-cam`, `${P}-drv`, lk], [`${P}-drv`, `${P}-fs`, lk], [`${P}-fs`, `${P}-pv`, lk], [`${P}-pv`, `${P}-mf`, lk]);
+    us.forEach((u, j) => {
+      const denied = u.perm && (u.perm.Value === "Deny" || (!u.perm.Packaged && cam.NonPackaged === "Deny"));
+      add({...S, tid:`${P}-a${j}`, col:5, row:r0 + j, open:"cam-apps", status: denied ? "err" : "ok", title: u.name,
+        sub: [u.mode === "controller" ? "controls the camera" : u.mode === "shared" ? "shared access" : "", "streaming now"].filter(Boolean).join(" · ")});
+      edges.push([`${P}-mf`, `${P}-a${j}`, lk]);
+    });
+    if (!us.length){
+      add({...S, tid:`${P}-none`, col:5, row:r0, open:"cam-apps", status:"idle", title:"No app using it", sub: live ? "not streaming" : "nothing in the privacy log"});
+      edges.push([`${P}-mf`, `${P}-none`, ""]);
+    }
+    row += n;
+  });
+  return {key:"camera", title:"Camera capture", flow:"Each camera → driver → Frame Server → privacy → Media Foundation → the apps using it · click a node for details", live: inUse.length > 0,
+    tree: makeTree("camera", ["Camera", "Driver", "Service", "Privacy", "Framework", "App"], nodes, edges),
     nodes:[device, driver, frame, privacy, mf, apps]};
 }
 function mediaFoundationNode(id, step, sub){
@@ -882,7 +1372,43 @@ function displayLane(){
     links:[["Graphics settings","ms-settings:display-advancedgraphics"]],
     sections:[{title:`Per-app GPU preference (${prefs.length})`, rows: prefs.length ? prefs.flatMap(p => [["sub", shortApp(p.App)], ["Preference", GPUPREF[p.Pref] ?? p.Pref], ["Path", p.App]]) : [["Preferences","none set: Windows decides"]]}]
   });
-  return {key:"display", title:"Video output", flow:"App → Media Foundation → DWM → Driver → GPU → Display", live: !!(dwm && dwm.Running),
+  /* Tree: apps and video decode feed the compositor, which hands each GPU its frames; each GPU's driver and
+     adapter fan out to the displays it drives. A GPU with no display attached still renders for apps. */
+  const nodes = [], edges = [], add = n => { nodes.push(n); return n.tid; };
+  const lk = dwm && dwm.Running ? "live" : "";
+  const gpuList = gpus.length ? gpus : [null];
+  const byGpu = gpuList.map((g, gi) => ({g, ds: disps.filter(d => g ? d.adapter === g.Name : true)}));
+  disps.filter(d => !byGpu.some(x => x.ds.includes(d))).forEach(d => byGpu[0].ds.push(d));   // adapter name didn't match
+  const R = byGpu.reduce((s, x) => s + Math.max(1, x.ds.length), 0);
+  add({tid:"v-apps", col:0, row:0, span:R, open:"disp-apps", status: apps.status, title:"Apps", sub: apps.statusText === "Defaults" ? "GPU chosen by Windows" : `${prefs.length} with a GPU preference`});
+  add({tid:"v-mf", col:1, row:0, span:R, open:"disp-mf", status: mf.status, title:"Media Foundation", sub:"video decode"});
+  add({tid:"v-dwm", col:2, row:0, span:R, open:"disp-dwm", status: comp.status, title:"Desktop Window Manager", sub: comp.statusText});
+  edges.push(["v-apps", "v-mf", lk], ["v-mf", "v-dwm", lk]);
+  let row = 0;
+  byGpu.forEach(({g, ds}, gi) => {
+    const n = Math.max(1, ds.length), r0 = row, P = `v${gi}`, gp = g && A(DATA.pnp).find(p => (p.DeviceID||"").toUpperCase() === (g.PNPDeviceID||"").toUpperCase());
+    const S = ds.length ? {sel: ds[0].device, selName: g ? g.Name : "GPU"} : {};
+    const st = g ? pnpStatus(g) : "err";
+    add({...S, tid:`${P}-drv`, col:3, row:r0, span:n, open:"disp-driver", status: st, title: gp ? (gp.Service || "Driver") + " · WDDM" : "Display driver", sub: g ? [g.DriverVersion, g.DriverDate].filter(Boolean).join(" · ") : "—"});
+    add({...S, tid:`${P}-gpu`, col:4, row:r0, span:n, open:"disp-gpu", status: st, why: g && st !== "ok" ? PROBLEM[g.ErrorCode] || g.Status : null,
+      title: g ? g.Name : "No GPU found", sub: g ? [g.MemoryGB ? g.MemoryGB + " GB" : "", busOf(g.PNPDeviceID)].filter(Boolean).join(" · ") : "—"});
+    edges.push(["v-dwm", `${P}-drv`, lk], [`${P}-drv`, `${P}-gpu`, lk]);
+    ds.forEach((d, i) => {
+      const w = wmiFor(d), more = d.maxHzAtRes > d.hz, id = `${P}-d${i}`;
+      add({tid:id, col:5, row:r0 + i, sel:d.device, selName:(w && w.Name) || d.monitor || d.device, open:"disp-monitor", status: more ? "warn" : "ok", why: more ? `${d.maxHzAtRes} Hz available, running at ${d.hz} Hz` : null,
+        title: (w && w.Name) || d.monitor || d.device.replace(/^\\\\\.\\/, ""), tag: d.device === state.sel.display ? "selected" : d.primary ? "primary" : null,
+        sub: [w && w.Connection, d.primary && d.device === state.sel.display ? "primary" : ""].filter(Boolean).join(" · "),
+        ch: {v: `${d.hz} Hz`, s: more ? "warn" : "ok", label: `${d.width}×${d.height}${more ? `, ${d.maxHzAtRes} Hz possible` : ""}`}});
+      edges.push([`${P}-gpu`, id, lk]);
+    });
+    if (!ds.length){
+      add({tid:`${P}-nod`, col:5, row:r0, open:"disp-gpu", status:"idle", title:"No display attached", sub:"renders for apps set to use it"});
+      edges.push([`${P}-gpu`, `${P}-nod`, ""]);
+    }
+    row += n;
+  });
+  return {key:"display", title:"Video output", flow:"Apps → decode → compositor → each GPU's driver → GPU → each display · click a node for details", live: !!(dwm && dwm.Running),
+    tree: makeTree("display", ["App", "Decode", "Compositor", "Driver", "GPU", "Display"], nodes, edges),
     nodes:[apps, mf, comp, driver, gpuNode, monitor]};
 }
 
@@ -910,7 +1436,7 @@ function buildLanes(){
   return [audioLane("render"), audioLane("capture"), cameraLane(), displayLane()];
 }
 function laneSig(lanes){
-  return JSON.stringify(lanes.map(l => [l.live, l.verdict ? [l.verdict.status, l.verdict.title, l.verdict.text.length, l.verdict.groups.map(g => g.label + g.meters.length)] : 0,
+  return JSON.stringify(lanes.map(l => [l.live, l.tree ? l.tree.sig : 0, l.verdict ? [l.verdict.status, l.verdict.title, l.verdict.text.length, l.verdict.groups.map(g => g.label + g.meters.length)] : 0,
     l.nodes.map(n => [n.status, n.statusText, n.ch && n.ch.v, n.ch && n.ch.s, (n.facts||[]).join(), (n.list||[]).map(x => x.name + x.meta + x.status).join(), (n.picker||[]).map(p => p.id + p.status + p.meta).join()])]));
 }
 function render(){
@@ -926,22 +1452,27 @@ function render(){
     <section class="lane">
       <div class="lane-h"><h2>${esc(l.title)}</h2><span class="flow">${esc(l.flow)}</span>${l.live ? '<span class="live">● LIVE</span>' : ""}
       ${l.toggle ? `<label><input type="checkbox" data-toggle="${l.key}" ${state.showAll[l.key] ? "checked" : ""}> show inactive endpoints</label>` : ""}</div>
-      <div class="track ${l.live ? "live" : ""}">${l.nodes.map(nodeHTML).join("")}</div>
+      ${l.tree ? (l.tree.nodes.length ? treeHTML(l.tree) : `<div class="more" style="padding:12px 0">${esc(l.treeEmpty || "Nothing to show.")}</div>`)
+        : `<div class="track ${l.live ? "live" : ""}" style="--n:${l.nodes.length}">${l.nodes.map(nodeHTML).join("")}</div>`}
       ${l.verdict ? verdictHTML(l.verdict, l.verdictFor) : ""}
     </section>`).join("");
   // summary + issues
   const all = LANES.flatMap(l => l.nodes.map(n => ({n, lane:l.title})));
   const errs = all.filter(x => x.n.status === "err"), warns = all.filter(x => x.n.status === "warn");
-  LANES.forEach(l => { if (l.verdict && l.verdict.status === "warn" && (l.verdict.spatial.on || l.verdict.phones || !(l.verdict.devCh <= 2 && l.verdict.hwMax >= 6))) warns.push({lane:l.title, n:{id:l.nodes[0].id, status:"warn", title:"Channel check", statusText:l.verdict.title}}); });
+  // Problems a tree shows on devices other than the selected one (the selected device's are in the lane's stage nodes already).
+  LANES.forEach(l => l.tree && l.tree.nodes.filter(t => t.why && t.sel && t.sel !== state.sel[l.tree.lane] && (t.status === "warn" || t.status === "err")).forEach(t =>
+    (t.status === "err" ? errs : warns).push({lane:l.title, n:{tid:t.tid, lane:l.tree.lane, sel:t.sel, open:t.open, status:t.status, title:`${l.tree.cols[t.col]} on ${t.selName || "device"}`, statusText:t.why}})));
+  LANES.forEach(l => { if (l.verdict && l.verdict.status === "warn" && (l.verdict.mono || l.verdict.spatial.on || l.verdict.phones || !(l.verdict.devCh <= 2 && l.verdict.hwMax >= 6))) warns.push({lane:l.title, n:{id:l.nodes[0].id, status:"warn", title:"Channel check", statusText:l.verdict.title}}); });
   document.getElementById("summary").innerHTML =
     (errs.length ? `<button class="chip err" data-issues>${errs.length} problem${errs.length > 1 ? "s" : ""}</button> ` : "") +
     (warns.length ? `<button class="chip warn" data-issues>${warns.length} to check</button>` : "") +
     (!errs.length && !warns.length ? `<span class="chip ok">All paths healthy</span>` : "");
   const iss = document.getElementById("issues");
   const list = errs.concat(warns);
-  iss.innerHTML = list.length ? `<strong style="font-size:13px">Needs attention</strong><ul>${list.map(x => `<li data-node="${x.n.id}"><i class="dot ${x.n.status}"></i><b>${esc(x.lane)}</b> › ${esc(x.n.title)}: <span style="color:var(--muted)">${esc(x.n.statusText)}</span></li>`).join("")}</ul>` : "";
+  iss.innerHTML = list.length ? `<strong style="font-size:13px">Needs attention</strong><ul>${list.map(x => `<li ${x.n.tid ? `data-tnode data-lane="${x.n.lane}" data-sel="${esc(x.n.sel)}" data-open="${x.n.open}"` : `data-node="${x.n.id}"`}><i class="dot ${x.n.status}"></i><b>${esc(x.lane)}</b> › ${esc(x.n.title)}: <span style="color:var(--muted)">${esc(x.n.statusText)}</span></li>`).join("")}</ul>` : "";
   iss.classList.toggle("show", list.length > 0);
   if (state.open && nodeIndex[state.open]){ openDrawer(state.open); if (body) body.scrollTop = keepScroll; }
+  drawTrees(); requestAnimationFrame(drawTrees);
   paintMeters();
 }
 
@@ -1010,6 +1541,7 @@ if (HOST){
       const rb = document.getElementById("refreshBtn"); rb.disabled = false; rb.textContent = "Refresh all";
     } else if (msg.type === "audio"){
       DATA.endpoints = msg.endpoints || []; if (msg.processes) DATA.processes = msg.processes;
+      if (msg.cameraActivity) DATA.cameraActivity = msg.cameraActivity;
       foldWindows(); if (laneSig(buildLanes()) !== LIVE.sig) render();
     } else if (msg.type === "meters"){
       applyMeters(msg.m || {});
@@ -1036,6 +1568,7 @@ function openDrawer(id){
   const n = nodeIndex[id]; if (!n) return;
   state.open = id;
   document.querySelectorAll(".node").forEach(el => el.classList.toggle("sel", el.dataset.node === id));
+  document.querySelectorAll(".tn").forEach(el => el.classList.toggle("sel", el.dataset.open === id && (!el.dataset.sel || el.dataset.sel === state.sel[el.dataset.lane])));
   document.getElementById("dhead").innerHTML = `<div class="row"><h3>${esc(n.title)}</h3><span class="pill ${n.status}">${esc(n.statusText || LABEL[n.status])}</span><button class="x" id="dclose" aria-label="Close">×</button></div>
     <div class="n-sub" style="margin-top:4px">${esc(n.step)} · ${esc(n.sub)}</div><p>${esc(n.about)}</p>
     ${n.links && n.links.length ? `<div class="links">${n.links.map(([t,u]) => `<a href="${esc(u)}">${esc(t)} ↗</a>`).join("")}</div>` : ""}`;
@@ -1045,13 +1578,17 @@ function openDrawer(id){
   document.getElementById("drawer").classList.add("open");
   document.getElementById("dclose").onclick = closeDrawer;
 }
-function closeDrawer(){ state.open = null; document.getElementById("drawer").classList.remove("open"); document.querySelectorAll(".node.sel").forEach(e => e.classList.remove("sel")); }
+function closeDrawer(){ state.open = null; document.getElementById("drawer").classList.remove("open"); document.querySelectorAll(".node.sel, .tn.sel").forEach(e => e.classList.remove("sel")); }
 
 document.addEventListener("click", e => {
   const pick = e.target.closest("[data-pick]");
   if (pick && pick.dataset.pick){ state.sel[pick.dataset.pick] = pick.dataset.id; render(); e.stopPropagation(); return; }
   if (e.target.closest("[data-toggle]")) return;
   if (e.target.closest("[data-issues]")){ document.getElementById("issues").scrollIntoView({behavior:"smooth"}); return; }
+  const tn = e.target.closest("[data-tnode]");
+  if (tn){ const ln = tn.dataset.lane, sv = tn.dataset.sel;
+    if (ln && sv && state.sel[ln] !== sv){ state.sel[ln] = sv; render(); }
+    openDrawer(tn.dataset.open); return; }
   const node = e.target.closest("[data-node]");
   if (node){ openDrawer(node.dataset.node); return; }
   if (!e.target.closest(".drawer") && state.open) closeDrawer();
@@ -1060,6 +1597,7 @@ document.addEventListener("change", e => { const t = e.target.closest("[data-tog
 document.addEventListener("keydown", e => {
   if (e.key === "Escape") closeDrawer();
   if ((e.key === "Enter" || e.key === " ") && e.target.matches(".node")){ e.preventDefault(); openDrawer(e.target.dataset.node); }
+  if ((e.key === "Enter" || e.key === " ") && e.target.matches(".tn")){ e.preventDefault(); e.target.click(); }
 });
 document.getElementById("exportBtn").onclick = () => {
   const blob = new Blob([JSON.stringify(DATA, null, 2)], {type:"application/json"});

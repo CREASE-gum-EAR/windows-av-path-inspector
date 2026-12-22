@@ -14,7 +14,7 @@ internal static class SystemCollector
 {
     // ------------------------------------------------------------------ helpers
 
-    static List<ManagementBaseObject> Wmi(string scope, string query, List<string> warnings)
+    internal static List<ManagementBaseObject> Wmi(string scope, string query, List<string> warnings)
     {
         var list = new List<ManagementBaseObject>();
         try
@@ -31,7 +31,7 @@ internal static class SystemCollector
         try { return o[name]; } catch { return null; }
     }
 
-    static string? S(ManagementBaseObject o, string name) => P(o, name)?.ToString();
+    internal static string? S(ManagementBaseObject o, string name) => P(o, name)?.ToString();
     static int I(ManagementBaseObject o, string name) { try { return Convert.ToInt32(P(o, name) ?? 0); } catch { return 0; } }
 
     static string? CimDate(object? v)
@@ -63,6 +63,7 @@ internal static class SystemCollector
             ["privacy"] = new Dictionary<string, object?> { ["webcam"] = Consent("webcam"), ["microphone"] = Consent("microphone") },
             ["codecs"] = Packages(),
             ["gpuPrefs"] = GpuPrefs(),
+            ["audioFx"] = EffectsCollector.Collect(warnings),
         };
         var os = Wmi(@"root\cimv2", "SELECT Caption, Version, BuildNumber FROM Win32_OperatingSystem", warnings).FirstOrDefault();
         bool admin = false;

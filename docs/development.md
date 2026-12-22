@@ -32,7 +32,8 @@ To build the standalone exes into `artifacts/release`:
 A release is a **tag** (a permanent name for one commit) plus the exes built from it.
 
 1. Set the new `<Version>` in `src/AVPathInspector/AVPathInspector.csproj`, for example `2.1.0`.
-2. In `CHANGELOG.md`, rename *Unreleased* to the version and date.
+2. In `CHANGELOG.md`, rename *Unreleased* to the version and date, for example `## 2.1.0 - 2026-12-22`. That
+   section becomes the release notes, and the workflow stops if it can't find it.
 3. Commit both and push.
 4. In GitHub Desktop, open **History**, right-click that commit, choose **Create Tag**, enter `v2.1.0`, and push.
 5. On GitHub, the **Actions** tab shows the *Release* workflow building. It stops if the tag and the version don't match.
@@ -73,3 +74,5 @@ After updating WebView2 or .NET, check that `THIRD-PARTY-NOTICES.txt` still matc
 - Show HDR state through `DisplayConfigGetDeviceInfo`, and per-monitor DPI scaling.
 - Show which spatial format is active by name.
 - Capture exact per-stream formats with ETW. It needs admin, and whether the events carry the format is unconfirmed.
+- When running as admin, list the DLLs loaded in `audiodg.exe` to confirm which registered effects really run.
+- Show per-app output device choices (Settings → Volume mixer). Windows stores them in an undocumented format.

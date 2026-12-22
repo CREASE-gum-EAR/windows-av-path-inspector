@@ -2,8 +2,8 @@
 
 See where your 5.1/7.1 audio gets folded to stereo on Windows.
 
-This desktop app draws the audio and video path through Windows, from the app that is playing to the
-hardware, and keeps it live. Per-channel meters show which channels really carry sound at each stage,
+This desktop app draws the audio and video paths through Windows as trees, from each app to the hardware
+(playback, recording, camera and displays), and keeps them live. Per-channel meters show which channels really carry sound at each stage,
 and a **Channel check** names the stage where surround is lost and what to change. It understands
 Dolby Atmos for Headphones and Windows Sonic.
 
@@ -27,10 +27,15 @@ signed, so Windows SmartScreen may warn the first time: choose **More info → R
 
 ## Find where surround is lost
 
-1. Play something with 5.1 or 7.1 audio.
+1. Play something with 5.1 or 7.1 audio. *Audio playback* shows a tree with every app that is playing on its own
+   branch: its stream, the effects it goes through (or skips), and the mixer, device, driver and hardware it ends
+   up on. Click a device's node to run the channel check for it.
 2. Read the **Channel check** under *Audio playback*. It shows what the app sends, what the device
    outputs, and a verdict with steps to fix it.
-3. Click any block in the diagram for its details.
+3. Click any node or block in the diagram for its details. The **Effects** details list the processing
+   registered on the device: driver effects (Realtek, Dolby, DTS, Nahimic, Waves), Windows
+   enhancements, and add-ons such as Equalizer APO. It also lists audio software and settings that
+   change the sound.
 
 With spatial sound on, headphone output is always 2 channels. That is expected: what matters is how
 many channels the app sends *before* Windows virtualizes them.
@@ -46,6 +51,8 @@ capabilities; devices and apps already update every 2 seconds.
 | VLC 3 virtualizes to stereo itself when it detects headphones | Use *DirectX audio output* with Speaker configuration 5.1 or 7.1 |
 | Chrome sends stereo to devices that Windows runs at 2 channels, such as headphones | Use a desktop player |
 | Windows is set up for stereo speakers | `mmsys.cpl` → your device → *Configure* |
+| *Mono audio* is on, which mixes everything into one channel | Settings → Accessibility → Audio → *Mono audio* off |
+| A virtual device (VB-CABLE, Voicemeeter, Sonar) is the default | Check that program's output, or pick the real device |
 
 The measurements behind the first three are in [docs/hardware-testing.md](docs/hardware-testing.md).
 

@@ -58,6 +58,10 @@ internal sealed unsafe class AudioCollector : IDisposable
     static readonly Guid PKEY_AudioEndpoint = new("1da5d803-d492-4edd-8c23-e0c0ffee7f0e");     // 0 form, 3 phys spk, 5 sysfx off, 6 full-range, 8 jack
     static readonly Guid PKEY_AudioEngine_DeviceFormat = new("f19f064d-082c-4e27-bc73-6882a1bb8e4c");
     static readonly Guid PKEY_EndpointMisc = new("b3f8fa53-0004-438e-9003-51a46e139bfc");      // 2 KS path, 3 allow excl, 4 excl priority
+    // Undocumented: pid 2 holds the spatial sound format picked in Settings, as a blob ending in its
+    // SpatialAudioFormatSubtype GUID (all zeros when off). Found by comparing the store before and after
+    // switching Windows Sonic to Dolby Atmos; see docs/hardware-testing.md.
+    static readonly Guid PKEY_SpatialFormat = new("8a845654-d6c3-4cd7-b4eb-243d4bd99032");
 
     const int AUDCLNT_E_UNSUPPORTED_FORMAT = unchecked((int)0x88890008);
 
@@ -144,6 +148,15 @@ internal sealed unsafe class AudioCollector : IDisposable
         }
         catch { return null; }
         finally { PInvoke.PropVariantClear((PROPVARIANT*)&v); }
+    }
+
+    /// <summary>The spatial format GUID as a lowercase string, "" when spatial sound is off, null if unknown.</summary>
+    static string? SpatialFormat(object? v)
+    {
+        if (v is string s) return Guid.TryParse(s, out var g) ? (g == Guid.Empty ? "" : g.ToString()) : null;
+        if (v is not byte[] b || b.Length < 16) return null;
+        var guid = new Guid(b.AsSpan(b.Length - 16, 16));
+        return guid == Guid.Empty ? "" : guid.ToString();
     }
 
     static bool? AsBool(object? o) => o switch
@@ -332,6 +345,7 @@ internal sealed unsafe class AudioCollector : IDisposable
             d["exclusiveAllowed"] = AsBool(ReadProp(ps, PKEY_EndpointMisc, 3));
             d["exclusivePriority"] = AsBool(ReadProp(ps, PKEY_EndpointMisc, 4));
             if (ReadProp(ps, PKEY_AudioEngine_DeviceFormat, 0) is byte[] fmt) d["deviceFormat"] = ParseWaveFormat(fmt);
+            if (render) d["spatialFormat"] = SpatialFormat(ReadProp(ps, PKEY_SpatialFormat, 2));
         }
         finally { Release(ps); }
 

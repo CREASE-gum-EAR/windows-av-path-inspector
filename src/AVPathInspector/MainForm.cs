@@ -10,7 +10,7 @@ namespace AVPathInspector;
 /// <summary>
 /// Hosts the diagram page in WebView2 and streams data to it:
 ///   snapshot  - everything, on start and when the page asks for a refresh
-///   audio     - endpoints + sessions, every 2 s (follows plug/unplug, spatial toggles, new apps)
+///   audio     - endpoints + sessions + camera activity, every 2 s (follows plug/unplug, spatial toggles, new apps)
 ///   meters    - per-channel peaks for every endpoint and app session, 20x per second
 /// The page sends back {type:"refresh"} and {type:"pause", value:bool}.
 /// </summary>
@@ -29,6 +29,7 @@ internal sealed class MainForm : Form
     readonly System.Windows.Forms.Timer _meterTimer = new() { Interval = MeterIntervalMs };
     readonly System.Windows.Forms.Timer _audioTimer = new() { Interval = AudioIntervalMs };
     AudioCollector? _audio;
+    CameraCollector? _camera;
     bool _pageReady, _paused, _snapshotBusy;
     string? _audioError;
 
@@ -40,7 +41,7 @@ internal sealed class MainForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         Controls.Add(_web);
         Load += async (_, _) => await InitAsync();
-        FormClosed += (_, _) => { _meterTimer.Stop(); _audioTimer.Stop(); _audio?.Dispose(); };
+        FormClosed += (_, _) => { _meterTimer.Stop(); _audioTimer.Stop(); _audio?.Dispose(); _camera?.Dispose(); };
         _meterTimer.Tick += (_, _) => PushMeters();
         _audioTimer.Tick += (_, _) => PushAudio();
     }
@@ -82,6 +83,7 @@ internal sealed class MainForm : Form
 
         try { _audio = new AudioCollector(); }
         catch (Exception ex) { _audioError = "Core Audio unavailable: " + ex.Message; }
+        _camera = new CameraCollector();                        // never throws; see its Error
 
         core.NavigateToString(LoadPage());
     }
@@ -121,6 +123,7 @@ internal sealed class MainForm : Form
             var warnings = new List<string>();
             var sysWarnings = new List<string>();               // filled on a worker thread; merged below
             if (_audioError != null) warnings.Add(_audioError);
+            if (_camera?.Error != null) warnings.Add(_camera.Error);
             var sysTask = Task.Run(() => SystemCollector.Collect(sysWarnings));
 
             if (fullRefresh) _audio?.ClearProbeCache();
@@ -134,6 +137,7 @@ internal sealed class MainForm : Form
             {
                 ["endpoints"] = endpoints,
                 ["displays"] = displays,
+                ["cameraActivity"] = _camera?.Snapshot() ?? new(),
                 ["warnings"] = warnings,
             };
             Post(new { type = "snapshot", data });
@@ -151,7 +155,7 @@ internal sealed class MainForm : Form
     void PushAudio()
     {
         if (_paused || _snapshotBusy || _audio == null) return;
-        Post(new { type = "audio", endpoints = ReadEndpoints(null), processes = SystemCollector.Processes() });
+        Post(new { type = "audio", endpoints = ReadEndpoints(null), processes = SystemCollector.Processes(), cameraActivity = _camera?.Snapshot() });
     }
 
     void PushMeters()

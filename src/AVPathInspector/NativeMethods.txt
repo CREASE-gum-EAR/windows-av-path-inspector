@@ -18,3 +18,11 @@ IAudioSessionControl2
 ISimpleAudioVolume
 ISpatialAudioClient
 WAVEFORMATEX
+MFStartup
+MFShutdown
+MFCreateSensorActivityMonitor
+IMFSensorActivityMonitor
+IMFSensorActivitiesReportCallback
+IMFSensorActivitiesReport
+IMFSensorActivityReport
+IMFSensorProcessActivity
